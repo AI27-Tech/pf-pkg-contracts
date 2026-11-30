@@ -3,6 +3,27 @@
 Registro de cambios del repositorio. El formato y las reglas están definidos en
 `.kiro/steering/changelog.md`. Entradas en español, las más recientes primero.
 
+## 2026-11-30 17:29 [tracer.49] — documentación del contrato: roles por operación de viajes (DEC-152), `segundo_factor` obligatorio y cancelación de Operación (DEC-156)
+
+**Para quién:** `pf-web-frontend-internal` y `pf-web-frontend-client` (qué rol puede qué operación, qué código recibe cada uno, cómo pedir el segundo factor), `pf-svc-bff`, `pf-svc-operacion` e `pf-svc-identidad`.
+
+**Resumen:** ola aditiva que SOLO cambia descripciones de `bff.yaml`, `operacion.yaml` e `identidad.yaml` y un valor de texto de `viaje.estados.yaml` que ningún generador ni servicio lee. Ninguna forma cambia: ni campos, ni tipos, ni enums, ni `required`. Los textos de roles describen el código publicado: `operacion` `v0.1.23` y `bff` `v0.1.26`.
+
+**Cambios:**
+- Roles por operación de viajes (DEC-152, DEC-149): `transicionarViaje`, `fijarEta`, `asignarRecursos`, `guardarFicha`, `obtenerFicha`, `registrarEntradaBitacora`, `listarBitacora`, `abrirEstadia`, `cerrarEstadia`, `listarEstadias`, `abrirIncidencia`, `listarIncidencias` y `resolverIncidencia` en `operacion.yaml` y en `bff.yaml`, más `descargarViaje` en `bff.yaml`. Cada una dice qué roles pueden y qué código reciben los demás: `403` por rol sin la acción, `404` por viaje fuera del alcance de `monitorista`, `supervisor` y `coordinador`. En el `bff`, el Cliente recibe `403` antes de reenviar; en `operacion`, `obtenerFicha` y `listarIncidencias` le responden `404`. Los textos del `bff` y de `operacion` difieren donde el código difiere.
+- `asignarRecursos`: el contrato dice que `operacion` no aplica guarda de rol propia (solo alcance) y no promete `403` a `monitorista`, `supervisor` ni `coordinador`. Es lo que hace `v0.1.23`; DEC-060 #1 la atribuye al `jefe_operativo`.
+- `segundo_factor` obligatorio (DEC-156 #8): `iniciarSesion` (`bff`) y `emitirSesion` (`identidad`) describen que el segundo factor es obligatorio para todo usuario (E4-HU-017, DEC-071) y que sin él la respuesta es `401`. El campo NO entra a `required`. El portal lo pide en una segunda pantalla, pero el envío es uno solo (DT-29).
+- Cancelación en nombre del cliente (DEC-156 #1 a #3): en `contracts/estados/viaje.estados.yaml`, las aristas `APROBADO`, `ASIGNADO` y `APTO_PARA_SALIDA` → `CANCELADO_POR_CLIENTE` pasan de `disparador: cliente` a `disparador: cliente_u_operacion`, y se agrega DEC-156 a `authority`. `transicionarViaje` (`bff` y `operacion`) documenta quién cancela (el `cliente` y, en su nombre, `jefe_operativo` y `administrador`; `supervisor` y `coordinador` no), el motivo (`causa`) obligatorio para Operación y la penalización según el origen del viaje.
+- `VERSION` y `packages/api-client-ts/package.json` a `0.1.0-tracer.49`. Regenerados los clientes Go y TS: solo cambian comentarios. Los tipos de estados Go y TS no cambian ni un byte. `info.version` de los YAML no se toca, igual que en las olas anteriores.
+
+**Compatibilidad:** sin cambio de forma. `disparador` se lee como un solo texto y ni `gen-estados` ni `operacion` lo consumen (los tipos generados no lo incluyen); una lista habría roto el parseo del generador, por eso se eligió un valor escalar nuevo.
+
+**Aviso de entrega (el contrato se adelanta al backend en este punto; `operacion` lo implementa después):** la cancelación en nombre del cliente es la excepción decidida (la máquina de estados vive en el contrato y `operacion` la consume). `operacion` `v0.1.23` no exige hoy el motivo cuando cancela un usuario interno y no restringe quién cancela entre los roles con alcance; lo implementa después, junto con la guarda para `jefe_operativo` y `administrador`.
+
+**Aviso al subir el pin del cliente Go (git-workflow §8):** sin enums nuevos ni constantes renombradas.
+
+**Archivos modificados:** `contracts/estados/viaje.estados.yaml`, `contracts/openapi/{bff,operacion,identidad}.yaml`, `packages/api-client-go/bff/bff.gen.go`, `packages/api-client-ts/src/openapi/{bff,operacion,identidad}.gen.ts`, `VERSION`, `packages/api-client-ts/package.json` y `CHANGELOG.md`.
+
 ## 2026-11-25 13:39 [tracer.48] — documentación del contrato: roles por operación (DEC-152)
 
 **Condición cumplida (DEC-148 #78):** `bff` `v0.1.26`, `operacion` `v0.1.23` y `mensajeria` `v0.1.12` están en `-m` y tagueados. Ola lista para revisión; el merge y los dos tags de este contrato los hace el Lead.

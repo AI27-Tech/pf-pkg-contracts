@@ -568,7 +568,7 @@ type CrearViajeEntrada struct {
 type CredencialesEntrada struct {
 	Contrasena string `json:"contrasena"`
 
-	// SegundoFactor Código del segundo factor (TOTP). Obligatorio en V1 para todo rol (E4-HU-017): un factor ausente o vacío se rechaza con el mismo 401 uniforme que una credencial inválida (DEC-094). El schema lo conserva opcional y nullable por compatibilidad. El IdP (Keycloak) lo valida; `bff`/`identidad` sólo lo transportan. Espejo de `CredencialesEntrada.segundo_factor` de `identidad` (DEC-031/ADR 13, DEC-071).
+	// SegundoFactor Código del segundo factor (TOTP). Obligatorio en V1 para todo rol (E4-HU-017): un factor ausente o vacío se rechaza con el mismo 401 uniforme que una credencial inválida (DEC-094). El schema lo conserva opcional y nullable por compatibilidad. El portal puede pedirlo en una segunda pantalla, pero se envía junto con usuario y contraseña en un solo `POST` (DEC-156 #8, DT-29). El IdP (Keycloak) lo valida; `bff`/`identidad` sólo lo transportan. Espejo de `CredencialesEntrada.segundo_factor` de `identidad` (DEC-031/ADR 13, DEC-071).
 	SegundoFactor *string `json:"segundo_factor"`
 	Usuario       string  `json:"usuario"`
 }
