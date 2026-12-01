@@ -691,7 +691,7 @@ export interface paths {
         };
         /**
          * Listar el trabajo de la bandeja del llamante (bootstrap y catch-up).
-         * @description El `bff` resuelve la bandeja del sujeto desde los claims de la sesión (cola única e implícita, DEC-103) y reenvía a `mensajeria.listarTrabajoBandeja`; el frontend no pasa id de bandeja. La bandeja única de chat la ven el rol `ejecutivo` (DEC-127) y, solo en lectura, `supervisor`/`coordinador` (DEC-131). El `administrador` la ve y escribe como `ejecutivo` (DEC-152). Otro rol recibe `404` (no tiene bandeja). Sin acotar por el tenant de quien pregunta (DEC-129).
+         * @description El `bff` resuelve la bandeja del sujeto desde los claims de la sesión (cola única e implícita, DEC-103) y reenvía a `mensajeria.listarTrabajoBandeja`; el frontend no pasa id de bandeja. La bandeja única de chat la ven el rol `ejecutivo` (DEC-127) y, solo en lectura, `supervisor`/`coordinador` (DEC-131). El `administrador` la ve y escribe como `ejecutivo` (DEC-152). Otro rol interno recibe `404`, no `403`: es una excepción explícita de DEC-132 #1 (DEC-158 #2). La bandeja se resuelve desde la sesión (DEC-103) y para ese rol no existe, así que no hay un recurso al que negarle el acceso. El Cliente recibe `403` por audiencia. Sin acotar por el tenant de quien pregunta (DEC-129).
          *     Sin `desde_revision` es el BOOTSTRAP: devuelve el trabajo actual y la `revision` de la colección (ADR 28 §2, §3). Con `desde_revision` es el CATCH-UP: devuelve los cambios de la colección posteriores a esa revisión. Si la revisión pedida quedó fuera de la ventana retenida, responde `409 stream_resync_required` y el cliente repite el bootstrap (ADR 28 §5). `desde_revision` y `cursor` de paginación son ortogonales.
          *     Solo conversaciones `tipo=viaje`. Las de solicitud se atienden en `listarTrabajoMiBandejaSolicitudes` y no se mezclan con estas (DEC-148 #12, #28).
          */
@@ -1139,7 +1139,7 @@ export interface paths {
         };
         /**
          * Listar clientes activos para el selector y la bandeja (audiencia interna).
-         * @description Solo audiencia Interno. Reenvía a `catalogos.listarClientes` y devuelve todos los clientes `activo`, paginados por cursor, para el selector de viaje y los nombres de la bandeja (DEC-118 #1, DEC-152 #15). Este listado no filtra por alcance ni concede permiso para crear viajes; la autorización por rol se comprueba al crear el viaje.
+         * @description Solo audiencia Interno. Reenvía a `catalogos.listarClientes` y devuelve todos los clientes `activo`, paginados por cursor, para el selector de viaje y los nombres de la bandeja (DEC-118 #1, DEC-152 #15). Lo leen todos los roles internos (`jefe_operativo`, `monitorista`, `supervisor`, `coordinador`, `ejecutivo`, `reaccion`, `cotizacion` y `administrador`): el `bff` solo exige audiencia Interno y no aplica guarda por rol. El Cliente recibe `403`. Este listado no filtra por alcance ni concede permiso para crear viajes; la autorización por rol se comprueba al crear el viaje.
          */
         get: operations["listarClientes"];
         put?: never;
@@ -1256,13 +1256,13 @@ export interface paths {
         };
         /**
          * Listar vehículos de la flota (audiencia interna).
-         * @description Solo audiencia Interno. Reenvía a `catalogos.listarVehiculos`, paginado por cursor, con vehículos activos e inactivos (`catalogos` no filtra por estado). Leen `jefe_operativo`, `coordinador` y `administrador`.
+         * @description Solo audiencia Interno. Reenvía a `catalogos.listarVehiculos`, paginado por cursor, con vehículos activos e inactivos (`catalogos` no filtra por estado). Leen `jefe_operativo`, `coordinador` y `administrador`; el resto de los roles internos recibe `403` (DEC-152 #3).
          */
         get: operations["listarVehiculos"];
         put?: never;
         /**
          * Alta de un vehículo (audiencia interna).
-         * @description Solo audiencia Interno. Reenvía a `catalogos.crearVehiculo`, que crea la versión 1. Escriben `coordinador` y `administrador` (DEC-152 #3).
+         * @description Solo audiencia Interno. Reenvía a `catalogos.crearVehiculo`, que crea la versión 1. Escriben `coordinador` y `administrador` (DEC-152 #3); el resto de los roles internos, `jefe_operativo` incluido, recibe `403`.
          */
         post: operations["crearVehiculo"];
         delete?: never;
@@ -1282,7 +1282,7 @@ export interface paths {
         };
         /**
          * Vehículo vigente (audiencia interna).
-         * @description Solo audiencia Interno. Reenvía a `catalogos.obtenerVehiculo` y devuelve la versión vigente. Leen `jefe_operativo`, `coordinador` y `administrador`.
+         * @description Solo audiencia Interno. Reenvía a `catalogos.obtenerVehiculo` y devuelve la versión vigente. Leen `jefe_operativo`, `coordinador` y `administrador`; el resto de los roles internos recibe `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe (`404` solo para quien sí lee).
          */
         get: operations["obtenerVehiculo"];
         put?: never;
@@ -1292,7 +1292,7 @@ export interface paths {
         head?: never;
         /**
          * Modifica un vehículo creando una nueva versión (audiencia interna).
-         * @description Solo audiencia Interno. Reenvía a `catalogos.actualizarVehiculo`, que no sobrescribe: crea la versión siguiente. Activar o desactivar es cambiar `estado`. Escriben `coordinador` y `administrador` (DEC-152 #3).
+         * @description Solo audiencia Interno. Reenvía a `catalogos.actualizarVehiculo`, que no sobrescribe: crea la versión siguiente. Activar o desactivar es cambiar `estado`. Escriben `coordinador` y `administrador` (DEC-152 #3); el resto de los roles internos, `jefe_operativo` incluido, recibe `403`.
          */
         patch: operations["actualizarVehiculo"];
         trace?: never;
@@ -1306,13 +1306,13 @@ export interface paths {
         };
         /**
          * Listar custodios (audiencia interna).
-         * @description Solo audiencia Interno. Reenvía a `catalogos.listarCustodios`, paginado por cursor, con custodios activos e inactivos (`catalogos` no filtra por estado). Leen `jefe_operativo`, `coordinador` y `administrador`.
+         * @description Solo audiencia Interno. Reenvía a `catalogos.listarCustodios`, paginado por cursor, con custodios activos e inactivos (`catalogos` no filtra por estado). Leen `jefe_operativo`, `coordinador` y `administrador`; el resto de los roles internos recibe `403` (DEC-152 #3).
          */
         get: operations["listarCustodios"];
         put?: never;
         /**
          * Alta de un custodio (audiencia interna).
-         * @description Solo audiencia Interno. Reenvía a `catalogos.crearCustodio`, que crea la versión 1. Escriben `coordinador` y `administrador` (DEC-152 #3).
+         * @description Solo audiencia Interno. Reenvía a `catalogos.crearCustodio`, que crea la versión 1. Escriben `coordinador` y `administrador` (DEC-152 #3); el resto de los roles internos, `jefe_operativo` incluido, recibe `403`.
          */
         post: operations["crearCustodio"];
         delete?: never;
@@ -1332,7 +1332,7 @@ export interface paths {
         };
         /**
          * Custodio vigente (audiencia interna).
-         * @description Solo audiencia Interno. Reenvía a `catalogos.obtenerCustodio` y devuelve la versión vigente. Leen `jefe_operativo`, `coordinador` y `administrador`.
+         * @description Solo audiencia Interno. Reenvía a `catalogos.obtenerCustodio` y devuelve la versión vigente. Leen `jefe_operativo`, `coordinador` y `administrador`; el resto de los roles internos recibe `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe (`404` solo para quien sí lee).
          */
         get: operations["obtenerCustodio"];
         put?: never;
@@ -1342,7 +1342,7 @@ export interface paths {
         head?: never;
         /**
          * Modifica un custodio creando una nueva versión (audiencia interna).
-         * @description Solo audiencia Interno. Reenvía a `catalogos.actualizarCustodio`, que no sobrescribe: crea la versión siguiente. Activar o desactivar es cambiar `estado`. Escriben `coordinador` y `administrador` (DEC-152 #3).
+         * @description Solo audiencia Interno. Reenvía a `catalogos.actualizarCustodio`, que no sobrescribe: crea la versión siguiente. Activar o desactivar es cambiar `estado`. Escriben `coordinador` y `administrador` (DEC-152 #3); el resto de los roles internos, `jefe_operativo` incluido, recibe `403`.
          */
         patch: operations["actualizarCustodio"];
         trace?: never;
@@ -1748,7 +1748,7 @@ export interface paths {
         };
         /**
          * Listar dispositivos GPS del catálogo (audiencia interna).
-         * @description Reenvía a `catalogos.listarGps`. Solo dispositivos activos.
+         * @description Reenvía a `catalogos.listarGps`. Solo dispositivos activos. Leen `jefe_operativo`, `monitorista`, `supervisor`, `coordinador`, `administrador` y `reaccion`; `cotizacion` y `ejecutivo` reciben `403` (DEC-158 #1, coherente con DEC-152 #4 y DEC-046). El Cliente recibe `403` por audiencia.
          */
         get: operations["listarGps"];
         put?: never;
@@ -1768,7 +1768,7 @@ export interface paths {
         };
         /**
          * Reporte operativo de viajes por periodo y alcance (audiencia interna).
-         * @description Reenvía a `reportes.reporteViajes`. Sin `en_curso`, `desde` y `hasta` son obligatorios (400 si falta alguno). Con `en_curso=true` devuelve los viajes en estado no terminal sin importar su fecha de creación; `desde` y `hasta` son entonces opcionales y, si se mandan, se intersecan.
+         * @description Reenvía a `reportes.reporteViajes`. Sin `en_curso`, `desde` y `hasta` son obligatorios (400 si falta alguno). Con `en_curso=true` devuelve los viajes en estado no terminal sin importar su fecha de creación; `desde` y `hasta` son entonces opcionales y, si se mandan, se intersecan. Solo monitoreo: `monitorista`, `supervisor`, `coordinador` y `administrador`; cualquier otro rol, el Cliente incluido, recibe `403` antes de reenviar (DEC-152 #5).
          */
         get: operations["reporteViajes"];
         put?: never;
@@ -1788,7 +1788,7 @@ export interface paths {
         };
         /**
          * Distribución y tiempos de permanencia por estado (audiencia interna).
-         * @description Reenvía a `reportes.reporteEstados`.
+         * @description Reenvía a `reportes.reporteEstados`. Solo monitoreo: `monitorista`, `supervisor`, `coordinador` y `administrador`; cualquier otro rol, el Cliente incluido, recibe `403` antes de reenviar (DEC-152 #5).
          */
         get: operations["reporteEstados"];
         put?: never;
@@ -1810,7 +1810,7 @@ export interface paths {
         };
         /**
          * Listar los adjuntos de un viaje con sus metadatos (audiencia interna).
-         * @description Reenvía a `operacion.listarAdjuntos`. No devuelve bytes. El `estado_escaneo` de cada adjunto se refresca releyendo esta lista (sondeo HTTP, ADR 27): no hay evento de empuje para el fin del escaneo. Un viaje fuera del alcance del llamante responde 404 antes de listar nada (DEC-149).
+         * @description Reenvía a `operacion.listarAdjuntos`. No devuelve bytes. El `estado_escaneo` de cada adjunto se refresca releyendo esta lista (sondeo HTTP, ADR 27): no hay evento de empuje para el fin del escaneo. Solo monitoreo: `monitorista`, `supervisor`, `coordinador` y `administrador`; el resto de los roles, el Cliente incluido, recibe `403` antes de reenviar. Un viaje fuera del alcance del llamante responde 404 antes de listar nada (DEC-149).
          */
         get: operations["listarAdjuntos"];
         put?: never;
@@ -1855,7 +1855,7 @@ export interface paths {
         };
         /**
          * Autorización de vida corta para descargar un adjunto (audiencia interna).
-         * @description Reenvía a `operacion.descargarAdjunto`. Devuelve una URL de vida corta del almacenamiento de objetos; los bytes NO pasan por el `bff`. Cada descarga la audita `operacion`. Un viaje fuera del alcance del llamante responde 404 antes de autorizar nada (DEC-149).
+         * @description Reenvía a `operacion.descargarAdjunto`. Devuelve una URL de vida corta del almacenamiento de objetos; los bytes NO pasan por el `bff`. Cada descarga la audita `operacion`. Solo monitoreo: `monitorista`, `supervisor`, `coordinador` y `administrador`; el resto de los roles, el Cliente incluido, recibe `403` antes de reenviar. Un viaje fuera del alcance del llamante responde 404 antes de autorizar nada (DEC-149).
          */
         get: operations["descargarAdjunto"];
         put?: never;
