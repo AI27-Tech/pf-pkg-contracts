@@ -246,7 +246,10 @@ paths:
         `jefe_operativo` recibe `403` al avanzar a `EN_EMBARQUE`, `EN_TRANSITO`,
         `EN_DESTINO` o `EN_DESCARGA` (DEC-152 #9). Cerrar (`CERRADO`) solo lo
         hacen `jefe_operativo` y `administrador`; otro rol recibe `403` (`404` si
-        el viaje es ajeno a su alcance).
+        el viaje es ajeno a su alcance). El cierre valida en este orden: arista
+        permitida (`409`), motivo de cierre obligatorio y válido (`400`), en
+        cierre anticipado el motivo `por_incidencia` (`409`), y después el rol
+        (`403`).
         Cancelar (`CANCELADO_POR_CLIENTE`) desde `APROBADO`, `ASIGNADO` o
         `APTO_PARA_SALIDA`: lo hace el `cliente` sobre su viaje y, en su nombre,
         `jefe_operativo` y `administrador` (DEC-156 #1). Los demás roles
