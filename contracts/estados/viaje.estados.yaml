@@ -31,6 +31,7 @@ authority:
   - ADR-0031  # la escolta se reserva como unidades completas
   - ADR-0038  # la solicitud sale del viaje: el viaje nace en APROBADO; CANCELADO pasa a CANCELADO_POR_CLIENTE
   - DEC-148   # cotización y pago previos a la aprobación (#3, #4, #13, #14, #27)
+  - DEC-156   # Operación cancela en nombre del cliente (jefe_operativo y administrador, motivo obligatorio)
 
 # -----------------------------------------------------------------------------
 # Estados de progreso. Una sola dimensión con transiciones controladas.
@@ -165,6 +166,9 @@ removed:
 # `operacion` es la única autoridad de transición; no existe escritura directa
 # de `estado` (solo transición validada contra este contrato).
 # `disparador`: quién/qué la origina. `guarda`: condición previa obligatoria.
+# `disparador` es un solo valor de texto que ni el generador ni `operacion` leen
+# (los tipos generados no lo incluyen); `cliente_u_operacion` significa: el
+# `cliente` y, en su nombre, `jefe_operativo` y `administrador` (DEC-156 #1).
 # -----------------------------------------------------------------------------
 transiciones:
   # El viaje nace en APROBADO (ADR 38): la aprobación, el rechazo de AI27 y la
@@ -177,7 +181,7 @@ transiciones:
     guarda: escolta_reservada               # reserva atómica de la escolta (ADR 31). La aptitud NO gatea en V1 (DEC-055)
   - de: APROBADO
     a: CANCELADO_POR_CLIENTE
-    disparador: cliente
+    disparador: cliente_u_operacion         # DEC-156 #1: cliente o, en su nombre, jefe_operativo y administrador; motivo obligatorio (#2)
 
   # --- Preparación de salida ---
   # APTO_PARA_SALIDA es OPCIONAL (DEC-043 #1): el viaje puede saltar de ASIGNADO
@@ -197,7 +201,7 @@ transiciones:
     nota: apto_para_salida_opcional         # DEC-043 #1: arranque sin APTO_PARA_SALIDA
   - de: ASIGNADO
     a: CANCELADO_POR_CLIENTE
-    disparador: cliente                     # el cliente ya no rechaza la escolta asignada (DEC-148 #14)
+    disparador: cliente_u_operacion         # el cliente ya no rechaza la escolta asignada (DEC-148 #14); en su nombre, Operación (DEC-156 #1)
 
   - de: APTO_PARA_SALIDA
     a: EN_EMBARQUE
@@ -208,7 +212,7 @@ transiciones:
     nota: embarque_opcional                 # DEC-005 #3: unidad ya cargada
   - de: APTO_PARA_SALIDA
     a: CANCELADO_POR_CLIENTE
-    disparador: cliente
+    disparador: cliente_u_operacion         # DEC-156 #1
 
   # --- Embarque -> recorrido ---
   - de: EN_EMBARQUE

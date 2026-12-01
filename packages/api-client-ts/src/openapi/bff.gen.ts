@@ -15,7 +15,7 @@ export interface paths {
         put?: never;
         /**
          * Iniciar sesión (login).
-         * @description Delega en `identidad`; `bff` no valida credenciales.
+         * @description Delega en `identidad`; `bff` no valida credenciales. El segundo factor (`segundo_factor`) es obligatorio para todo usuario, cliente e interno (E4-HU-017, DEC-071): sin él, o con un código vacío, la respuesta es `401`, el mismo que una credencial inválida. El campo no está en `required` por compatibilidad; la obligatoriedad es de comportamiento. El panel interno puede pedir el código en una segunda pantalla, pero el envío es uno solo: un único `POST` con usuario, contraseña y código (DEC-156 #8; validar en dos pasos reales queda en DT-29).
          */
         post: operations["iniciarSesion"];
         /**
@@ -125,7 +125,7 @@ export interface paths {
         };
         /**
          * Descargar el expediente de un viaje (solo interno).
-         * @description Compone ficha técnica, histórico de bitácora y auditoría relevante del viaje en un expediente de exportación. Audiencia interna. Un viaje inexistente o fuera del alcance del llamante (DEC-149) devuelve 404 antes de componer nada; 403 es para el rol sin la acción. Cada descarga exitosa deja un registro de auditoría (actor, viaje, momento; E1-T7): el rastro lo escribe `operacion` en su transacción vía `registrarDescargaViaje`, no el `bff` (que no tiene base de datos).
+         * @description Compone ficha técnica, histórico de bitácora y auditoría relevante del viaje en un expediente de exportación. Audiencia interna. Un viaje inexistente o fuera del alcance del llamante (DEC-149) devuelve 404 antes de componer nada; 403 es para el rol sin la acción. Cada descarga exitosa deja un registro de auditoría (actor, viaje, momento; E1-T7): el rastro lo escribe `operacion` en su transacción vía `registrarDescargaViaje`, no el `bff` (que no tiene base de datos). Solo audiencia Interno: el Cliente recibe `403`. El alcance lo resuelve `operacion` al leer el viaje y sus subrecursos (DEC-149): `jefe_operativo` y `administrador` operan sobre todos los viajes; `monitorista`, `supervisor` y `coordinador`, solo sobre los de sus clientes (un viaje ajeno responde `404`); `ejecutivo`, `reaccion` y `cotizacion` reciben `403`. `reaccion` recibe `403` porque no lee la bitácora del viaje.
          */
         get: operations["descargarViaje"];
         put?: never;
@@ -169,7 +169,7 @@ export interface paths {
         };
         /**
          * Leer la ficha técnica del viaje (audiencia interna).
-         * @description Reenvía a `operacion.obtenerFicha`.
+         * @description Reenvía a `operacion.obtenerFicha`. Solo audiencia Interno: el Cliente recibe `403` en el `bff`. Lee quien tiene alcance sobre el viaje (DEC-149): `jefe_operativo` y `administrador` operan sobre todos los viajes; `monitorista`, `supervisor` y `coordinador`, solo sobre los de sus clientes (un viaje ajeno responde `404`); `ejecutivo`, `reaccion` y `cotizacion` reciben `403`. `jefe_operativo` la consulta en solo lectura (DEC-152 #6).
          */
         get: operations["obtenerFicha"];
         put?: never;
@@ -179,7 +179,7 @@ export interface paths {
         head?: never;
         /**
          * Guardar parcialmente la ficha técnica (audiencia interna).
-         * @description Reenvía a `operacion.guardarFicha`. Edición incremental: ningún campo obligatorio; colecciones por reemplazo (DEC-104).
+         * @description Reenvía a `operacion.guardarFicha`. Edición incremental: ningún campo obligatorio; colecciones por reemplazo (DEC-104). Solo audiencia Interno: el Cliente recibe `403` en el `bff`. El rol lo decide `operacion`. Escriben `monitorista`, `supervisor` y `coordinador` (solo sobre los viajes de sus clientes; un viaje ajeno responde `404`) y `administrador` (todos); cualquier otro rol, incluidos `jefe_operativo` y el Cliente, recibe `403` (DEC-152 #6: la ficha es de solo lectura para `jefe_operativo`).
          */
         patch: operations["guardarFicha"];
         trace?: never;
@@ -197,7 +197,7 @@ export interface paths {
         put?: never;
         /**
          * Registrar una transición de estado validada (audiencia interna).
-         * @description Reenvía a `operacion.transicionarViaje`. La máquina de estados valida la arista en `operacion`; `bff` no replica el grafo. Devuelve el detalle interno ya recompuesto para refrescar la vista sin un segundo GET.
+         * @description Reenvía a `operacion.transicionarViaje`. La máquina de estados valida la arista en `operacion`; `bff` no replica el grafo. Devuelve el detalle interno ya recompuesto para refrescar la vista sin un segundo GET. Solo audiencia Interno: un actor Cliente recibe `403` (cancela por `transicionarViajeCliente`). Roles que decide `operacion` (DEC-149): `jefe_operativo` y `administrador` operan sobre todos los viajes; `monitorista`, `supervisor` y `coordinador`, solo sobre los de sus clientes (un viaje ajeno responde `404`); `ejecutivo`, `reaccion` y `cotizacion` reciben `403`. `jefe_operativo` recibe `403` al avanzar a `EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA` (DEC-152 #9). Cerrar (`CERRADO`) solo lo hacen `jefe_operativo` y `administrador`; otro rol recibe `403`. Cancelar (`CANCELADO_POR_CLIENTE`) desde `APROBADO`, `ASIGNADO` o `APTO_PARA_SALIDA`: lo hace el `cliente` sobre su viaje y, en su nombre, `jefe_operativo` y `administrador` (DEC-156 #1); `supervisor` y `coordinador` no (DEC-156). El motivo (`causa`) es obligatorio para Operación (DEC-156 #2), como ya lo es para el cliente. La penalización sigue el origen del viaje: `cancelacion_con_penalizacion` es `true` si nació de una solicitud pagada y `false` si lo creó Operación (DEC-156 #3, DEC-148 #14 y #27). Esta cancelación en nombre del cliente es un adelanto del contrato: `operacion` la implementa después.
          */
         post: operations["transicionarViaje"];
         delete?: never;
@@ -245,7 +245,7 @@ export interface paths {
         head?: never;
         /**
          * Fijar el ETA estimado del viaje (captura manual, audiencia interna).
-         * @description Reenvía a `operacion.fijarEta`. En V1 el ETA es captura manual, no un cálculo (ADR 20 / DEC-007). No es un cambio de estado; sólo exige que el viaje no esté en un estado terminal. Devuelve el detalle interno recompuesto para refrescar la vista sin un segundo GET.
+         * @description Reenvía a `operacion.fijarEta`. En V1 el ETA es captura manual, no un cálculo (ADR 20 / DEC-007). No es un cambio de estado; sólo exige que el viaje no esté en un estado terminal. Devuelve el detalle interno recompuesto para refrescar la vista sin un segundo GET. Solo audiencia Interno: el Cliente recibe `403` en el `bff`. El rol lo decide `operacion`. Escriben `monitorista`, `supervisor` y `coordinador` (solo sobre los viajes de sus clientes; un viaje ajeno responde `404`) y `administrador` (todos); cualquier otro rol, incluidos `jefe_operativo` y el Cliente, recibe `403` (DEC-152 #9).
          */
         patch: operations["fijarEta"];
         trace?: never;
@@ -1187,7 +1187,7 @@ export interface paths {
         put?: never;
         /**
          * Asignar la escolta (una o más unidades) en una escritura atómica (audiencia interna).
-         * @description Reenvía a `operacion.asignarRecursos`. Reserva la escolta —una o más `unidades` (paquetes vehículo + custodios) del roster— en una sola transacción (ADR 31): o se reservan todas, o ninguna. Al confirmar, el viaje pasa `APROBADO → ASIGNADO` (DEC-026). La aptitud es informativa y NO condiciona la asignación en V1 (DEC-055): no existe rechazo "no apto".
+         * @description Reenvía a `operacion.asignarRecursos`. Reserva la escolta —una o más `unidades` (paquetes vehículo + custodios) del roster— en una sola transacción (ADR 31): o se reservan todas, o ninguna. Al confirmar, el viaje pasa `APROBADO → ASIGNADO` (DEC-026). La aptitud es informativa y NO condiciona la asignación en V1 (DEC-055): no existe rechazo "no apto". Solo audiencia Interno: el Cliente recibe `403` en el `bff`. `operacion` no aplica una guarda de rol propia, solo el alcance del viaje (DEC-149): `jefe_operativo` y `administrador` operan sobre todos los viajes; `monitorista`, `supervisor` y `coordinador`, solo sobre los de sus clientes (un viaje ajeno responde `404`); `ejecutivo`, `reaccion` y `cotizacion` reciben `403`. Asignar es facultad del `jefe_operativo` (DEC-060 #1); este contrato no promete `403` para `monitorista`, `supervisor` ni `coordinador`.
          */
         post: operations["asignarRecursos"];
         delete?: never;
@@ -1626,13 +1626,13 @@ export interface paths {
         };
         /**
          * Listar entradas de bitácora del viaje (audiencia interna).
-         * @description Reenvía a `operacion.listarBitacora`.
+         * @description Reenvía a `operacion.listarBitacora`. Solo audiencia Interno: el Cliente recibe `403` en el `bff`. Lee quien tiene alcance sobre el viaje (DEC-149): `jefe_operativo` y `administrador` operan sobre todos los viajes; `monitorista`, `supervisor` y `coordinador`, solo sobre los de sus clientes (un viaje ajeno responde `404`); `ejecutivo`, `reaccion` y `cotizacion` reciben `403`. `jefe_operativo` la consulta en solo lectura (DEC-152 #6).
          */
         get: operations["listarBitacora"];
         put?: never;
         /**
          * Registrar una entrada de bitácora (append-only, audiencia interna).
-         * @description Reenvía a `operacion.registrarEntradaBitacora`.
+         * @description Reenvía a `operacion.registrarEntradaBitacora`. Solo audiencia Interno: el Cliente recibe `403` en el `bff`. El rol lo decide `operacion`. Escriben `monitorista`, `supervisor` y `coordinador` (solo sobre los viajes de sus clientes; un viaje ajeno responde `404`) y `administrador` (todos); cualquier otro rol, incluidos `jefe_operativo` y el Cliente, recibe `403` (DEC-152 #6 y #9: `jefe_operativo` solo consulta).
          */
         post: operations["registrarEntradaBitacora"];
         delete?: never;
@@ -1652,13 +1652,13 @@ export interface paths {
         };
         /**
          * Listar incidencias del viaje (audiencia interna).
-         * @description Reenvía a `operacion.listarIncidencias`. Histórico append-only: incluye incidencias `en_atencion` y `resuelta`. `tipo_interno` crudo (audiencia interna); la vista curada al cliente la compone `bff` (DEC-006).
+         * @description Reenvía a `operacion.listarIncidencias`. Histórico append-only: incluye incidencias `en_atencion` y `resuelta`. `tipo_interno` crudo (audiencia interna); la vista curada al cliente la compone `bff` (DEC-006). Solo audiencia Interno: el Cliente recibe `403` en el `bff`. Lee quien tiene alcance sobre el viaje (DEC-149): `jefe_operativo` y `administrador` operan sobre todos los viajes; `monitorista`, `supervisor` y `coordinador`, solo sobre los de sus clientes (un viaje ajeno responde `404`); `ejecutivo`, `reaccion` y `cotizacion` reciben `403`. `jefe_operativo` la consulta en solo lectura (DEC-152 #6).
          */
         get: operations["listarIncidencias"];
         put?: never;
         /**
          * Abrir una incidencia del viaje (audiencia interna).
-         * @description Reenvía a `operacion.abrirIncidencia`. El `tipo_interno` es el catálogo operativo interno; la vista curada al cliente la compone `bff` (DEC-006).
+         * @description Reenvía a `operacion.abrirIncidencia`. El `tipo_interno` es el catálogo operativo interno; la vista curada al cliente la compone `bff` (DEC-006). Solo audiencia Interno: el Cliente recibe `403` en el `bff`. Abren `monitorista`, `supervisor` y `coordinador` (solo sobre los viajes de sus clientes; un viaje ajeno responde `404`) y `administrador` (todos); cualquier otro rol, incluidos `jefe_operativo` y `reaccion` (DEC-028), recibe `403`.
          */
         post: operations["abrirIncidencia"];
         delete?: never;
@@ -1685,7 +1685,7 @@ export interface paths {
         head?: never;
         /**
          * Resolver una incidencia (audiencia interna).
-         * @description Reenvía a `operacion.resolverIncidencia`. Resolver es facultad de Supervisor, Coordinador y Administrador (DEC-152): un rol sin ella recibe 403 (lo impone el servidor, no el esquema).
+         * @description Reenvía a `operacion.resolverIncidencia`. Resolver es facultad de Supervisor, Coordinador y Administrador (DEC-152): un rol sin ella recibe 403 (lo impone el servidor, no el esquema). Solo audiencia Interno: el Cliente recibe `403` en el `bff`. Un viaje fuera del alcance de `supervisor` o `coordinador` responde `404`, igual que una incidencia que no está abierta. `monitorista` puede abrir pero no resolver: recibe `403`.
          */
         patch: operations["resolverIncidencia"];
         trace?: never;
@@ -1701,13 +1701,13 @@ export interface paths {
         };
         /**
          * Listar estadías del viaje (audiencia interna).
-         * @description Reenvía a `operacion.listarEstadias`. La duración se deriva de `inicio`/`cierre`; no hay campo de duración ni `prolongada` (DEC-038).
+         * @description Reenvía a `operacion.listarEstadias`. La duración se deriva de `inicio`/`cierre`; no hay campo de duración ni `prolongada` (DEC-038). Solo audiencia Interno: el Cliente recibe `403` en el `bff`. Lee quien tiene alcance sobre el viaje (DEC-149): `jefe_operativo` y `administrador` operan sobre todos los viajes; `monitorista`, `supervisor` y `coordinador`, solo sobre los de sus clientes (un viaje ajeno responde `404`); `ejecutivo`, `reaccion` y `cotizacion` reciben `403`. `jefe_operativo` la consulta en solo lectura (DEC-152 #6).
          */
         get: operations["listarEstadias"];
         put?: never;
         /**
          * Abrir una estadía del viaje (audiencia interna).
-         * @description Reenvía a `operacion.abrirEstadia`.
+         * @description Reenvía a `operacion.abrirEstadia`. Solo audiencia Interno: el Cliente recibe `403` en el `bff`. El rol lo decide `operacion`. Escriben `monitorista`, `supervisor` y `coordinador` (solo sobre los viajes de sus clientes; un viaje ajeno responde `404`) y `administrador` (todos); cualquier otro rol, incluidos `jefe_operativo` y el Cliente, recibe `403` (DEC-152 #9).
          */
         post: operations["abrirEstadia"];
         delete?: never;
@@ -1734,7 +1734,7 @@ export interface paths {
         head?: never;
         /**
          * Cerrar una estadía del viaje (audiencia interna).
-         * @description Reenvía a `operacion.cerrarEstadia`.
+         * @description Reenvía a `operacion.cerrarEstadia`. Solo audiencia Interno: el Cliente recibe `403` en el `bff`. El rol lo decide `operacion`. Escriben `monitorista`, `supervisor` y `coordinador` (solo sobre los viajes de sus clientes; un viaje ajeno responde `404`) y `administrador` (todos); cualquier otro rol, incluidos `jefe_operativo` y el Cliente, recibe `403` (DEC-152 #9).
          */
         patch: operations["cerrarEstadia"];
         trace?: never;
@@ -1874,7 +1874,7 @@ export interface components {
             usuario: string;
             /** Format: password */
             contrasena: string;
-            /** @description Código del segundo factor (TOTP). Obligatorio en V1 para todo rol (E4-HU-017): un factor ausente o vacío se rechaza con el mismo 401 uniforme que una credencial inválida (DEC-094). El schema lo conserva opcional y nullable por compatibilidad. El IdP (Keycloak) lo valida; `bff`/`identidad` sólo lo transportan. Espejo de `CredencialesEntrada.segundo_factor` de `identidad` (DEC-031/ADR 13, DEC-071). */
+            /** @description Código del segundo factor (TOTP). Obligatorio en V1 para todo rol (E4-HU-017): un factor ausente o vacío se rechaza con el mismo 401 uniforme que una credencial inválida (DEC-094). El schema lo conserva opcional y nullable por compatibilidad. El portal puede pedirlo en una segunda pantalla, pero se envía junto con usuario y contraseña en un solo `POST` (DEC-156 #8, DT-29). El IdP (Keycloak) lo valida; `bff`/`identidad` sólo lo transportan. Espejo de `CredencialesEntrada.segundo_factor` de `identidad` (DEC-031/ADR 13, DEC-071). */
             segundo_factor?: string | null;
         };
         RefrescoEntrada: {
