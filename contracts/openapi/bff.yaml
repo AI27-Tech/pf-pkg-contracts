@@ -300,13 +300,16 @@ paths:
         un registro de auditoría (actor, viaje, momento; E1-T7): el rastro lo
         escribe `operacion` en su transacción vía `registrarDescargaViaje`, no el
         `bff` (que no tiene base de datos).
-        Solo audiencia Interno: el Cliente recibe `403`. El alcance lo resuelve
-        `operacion` al leer el viaje y sus subrecursos (DEC-149):
-        `jefe_operativo` y `administrador` operan sobre todos los viajes;
-        `monitorista`, `supervisor` y `coordinador`, solo sobre los de sus
-        clientes (un viaje ajeno responde `404`); `ejecutivo`, `reaccion` y
-        `cotizacion` reciben `403`. `reaccion` recibe `403` porque no lee la
-        bitácora del viaje.
+        Solo audiencia Interno: el Cliente recibe `403`. Descargan el
+        expediente únicamente `monitorista`, `supervisor`, `coordinador` y
+        `administrador` (DEC-157 #2, DEC-149 #8, DEC-060 #9); `jefe_operativo`,
+        `ejecutivo`, `reaccion` y `cotizacion` reciben `403`. El `bff` evalúa el
+        rol antes de llamar a `operacion`, así que esos roles reciben `403`
+        aunque el viaje no exista o esté fuera de su alcance. Después,
+        `operacion` resuelve el alcance al leer el viaje y sus subrecursos
+        (DEC-149): `administrador` opera sobre todos los viajes; `monitorista`,
+        `supervisor` y `coordinador`, solo sobre los de sus clientes (un viaje
+        ajeno responde `404`).
       responses:
         "200":
           description: Expediente del viaje.
@@ -435,16 +438,26 @@ paths:
         `cotizacion` reciben `403`. `jefe_operativo` recibe `403` al avanzar a
         `EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA` (DEC-152 #9).
         Cerrar (`CERRADO`) solo lo hacen `jefe_operativo` y `administrador`;
-        otro rol recibe `403`. Cancelar (`CANCELADO_POR_CLIENTE`) desde
+        otro rol recibe `403` (`404` si
+        el viaje es ajeno a su alcance). Cancelar (`CANCELADO_POR_CLIENTE`) desde
         `APROBADO`, `ASIGNADO` o `APTO_PARA_SALIDA`: lo hace el `cliente` sobre
-        su viaje y, en su nombre, `jefe_operativo` y `administrador` (DEC-156
-        #1); `supervisor` y `coordinador` no (DEC-156). El motivo (`causa`) es
-        obligatorio para Operación (DEC-156 #2), como ya lo es para el cliente.
-        La penalización sigue el origen del viaje:
-        `cancelacion_con_penalizacion` es `true` si nació de una solicitud
-        pagada y `false` si lo creó Operación (DEC-156 #3, DEC-148 #14 y #27).
-        Esta cancelación en nombre del cliente es un adelanto del contrato:
-        `operacion` la implementa después.
+        su viaje (por `transicionarViajeCliente`) y, en su nombre,
+        `jefe_operativo` y `administrador` (DEC-156 #1). Los demás roles
+        internos, incluidos `monitorista`, `supervisor` y `coordinador`,
+        reciben `403`; si Supervisor y Coordinador cancelarán queda pendiente
+        (DEC-156), hoy no. El motivo (`causa`) es obligatorio para Operación
+        (DEC-156 #2): sin él responde `400`. La penalización sigue el origen del
+        viaje: `cancelacion_con_penalizacion` es `true` si nació de una
+        solicitud pagada y `false` si lo creó Operación; la marca no se
+        recalcula al cancelar (DEC-156 #3, DEC-148 #14 y #27). Cancelar un viaje
+        `ASIGNADO` o `APTO_PARA_SALIDA` libera la reserva de su escolta en la
+        misma transacción, cancele el cliente u Operación (DEC-157 #3). La
+        historia de transiciones del viaje guarda ahora al actor (DEC-157 #4);
+        ninguna respuesta de este contrato la expone. `operacion` evalúa primero
+        el alcance (`404`), después el rol y el motivo (`403`, `400`) y al final
+        la arista (`409`), de modo que un rol sin facultad recibe `403` también
+        sobre un viaje que no puede cancelarse; `monitorista`, `supervisor` y
+        `coordinador` reciben `404` si el viaje no es de sus clientes.
       requestBody:
         required: true
         content:
@@ -2342,14 +2355,13 @@ paths:
         transacción (ADR 31): o se reservan todas, o ninguna. Al confirmar, el
         viaje pasa `APROBADO → ASIGNADO` (DEC-026). La aptitud es informativa y
         NO condiciona la asignación en V1 (DEC-055): no existe rechazo "no apto".
-        Solo audiencia Interno: el Cliente recibe `403` en el `bff`. `operacion`
-        no aplica una guarda de rol propia, solo el alcance del viaje (DEC-149):
-        `jefe_operativo` y `administrador` operan sobre todos los viajes;
-        `monitorista`, `supervisor` y `coordinador`, solo sobre los de sus
-        clientes (un viaje ajeno responde `404`); `ejecutivo`, `reaccion` y
-        `cotizacion` reciben `403`. Asignar es facultad del `jefe_operativo`
-        (DEC-060 #1); este contrato no promete `403` para `monitorista`,
-        `supervisor` ni `coordinador`.
+        Solo audiencia Interno: el Cliente recibe `403` en el `bff`. Asignar es
+        facultad del `jefe_operativo` y el `administrador` (DEC-060 #1, DEC-157
+        #1); cualquier otro rol interno recibe `403`. `operacion` evalúa primero
+        el alcance (DEC-149) y después el rol: un viaje fuera del alcance de
+        `monitorista`, `supervisor` o `coordinador` responde `404`, y en uno de
+        sus clientes reciben `403` porque no tienen la facultad. `ejecutivo`,
+        `reaccion` y `cotizacion` reciben `403`.
       requestBody:
         required: true
         content:
@@ -3385,7 +3397,8 @@ paths:
         Solo audiencia Interno: el Cliente recibe `403` en el `bff`. Un viaje
         fuera del alcance de `supervisor` o `coordinador` responde `404`, igual
         que una incidencia que no está abierta. `monitorista` puede abrir pero
-        no resolver: recibe `403`.
+        no resolver: recibe `403` en un viaje de sus clientes y `404` en uno
+        ajeno, porque el alcance se evalúa antes que el rol.
       requestBody:
         required: true
         content:

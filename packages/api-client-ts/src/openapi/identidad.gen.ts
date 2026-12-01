@@ -15,7 +15,7 @@ export interface paths {
         put?: never;
         /**
          * Emitir una sesión (login).
-         * @description Delega la verificación de credencial en Cognito y devuelve el token con los claims compuestos (rol, tenant/alcance, Audiencia, sesion_id). El segundo factor (`segundo_factor`) es obligatorio para todo usuario (E4-HU-017, DEC-071): sin él, o con un código vacío, la respuesta es `401`, el mismo que una credencial inválida. El campo no está en `required` por compatibilidad. El envío es uno solo, aunque el portal pida el código en una segunda pantalla (DEC-156 #8, DT-29).
+         * @description Delega la verificación de credencial en el proveedor de identidad (IdP; `identidad` `v0.1.10` usa Keycloak, DEC-071) y devuelve el token con los claims compuestos (rol, tenant/alcance, Audiencia, sesion_id). El segundo factor (`segundo_factor`) es obligatorio para todo usuario (E4-HU-017, DEC-071): sin él, o con un código vacío, la respuesta es `401`, el mismo que una credencial inválida. El campo no está en `required` por compatibilidad. El envío es uno solo, aunque el portal pida el código en una segunda pantalla (DEC-156 #8, DT-29).
          */
         post: operations["emitirSesion"];
         delete?: never;
