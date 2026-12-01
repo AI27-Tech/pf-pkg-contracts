@@ -59,7 +59,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Leer la ficha técnica del viaje. */
+        /**
+         * Leer la ficha técnica del viaje.
+         * @description Solo audiencia Interno: el Cliente recibe `404`. Lee quien tiene alcance sobre el viaje (DEC-149): `jefe_operativo` y `administrador` operan sobre todos los viajes; `monitorista`, `supervisor` y `coordinador`, solo sobre los de sus clientes (un viaje ajeno responde `404`); `ejecutivo`, `reaccion` y `cotizacion` reciben `403`. `jefe_operativo` la consulta en solo lectura (DEC-152 #6).
+         */
         get: operations["obtenerFicha"];
         put?: never;
         post?: never;
@@ -68,7 +71,7 @@ export interface paths {
         head?: never;
         /**
          * Guardar parcialmente la ficha técnica (edición incremental).
-         * @description Edición incremental (DEC-043 #3): ningún campo es obligatorio. Las propiedades presentes forman el nuevo valor; las ausentes no se tocan. Las colecciones (`contenedores`, `gps_ids`) se REEMPLAZAN por completo con el arreglo recibido; un arreglo vacío borra la lista. Un contenedor sin ningún dato se descarta. No cambia `estado`: la ficha no gatea transiciones en V1 (DEC-104 #3).
+         * @description Edición incremental (DEC-043 #3): ningún campo es obligatorio. Las propiedades presentes forman el nuevo valor; las ausentes no se tocan. Las colecciones (`contenedores`, `gps_ids`) se REEMPLAZAN por completo con el arreglo recibido; un arreglo vacío borra la lista. Un contenedor sin ningún dato se descarta. No cambia `estado`: la ficha no gatea transiciones en V1 (DEC-104 #3). Escriben `monitorista`, `supervisor` y `coordinador` (solo sobre los viajes de sus clientes; un viaje ajeno responde `404`) y `administrador` (todos); cualquier otro rol, incluidos `jefe_operativo` y el Cliente, recibe `403` (DEC-152 #6: la ficha es de solo lectura para `jefe_operativo`).
          */
         patch: operations["guardarFicha"];
         trace?: never;
@@ -86,7 +89,7 @@ export interface paths {
         put?: never;
         /**
          * Transición de estado validada, con causa.
-         * @description Único mecanismo para mover un viaje. Se valida contra `contracts/estados/`; una transición no permitida devuelve 409. No existe escritura directa de `estado`.
+         * @description Único mecanismo para mover un viaje. Se valida contra `contracts/estados/`; una transición no permitida devuelve 409. No existe escritura directa de `estado`. Roles en audiencia Interno (DEC-149): `jefe_operativo` y `administrador` operan sobre todos los viajes; `monitorista`, `supervisor` y `coordinador`, solo sobre los de sus clientes (un viaje ajeno responde `404`); `ejecutivo`, `reaccion` y `cotizacion` reciben `403`. `jefe_operativo` recibe `403` al avanzar a `EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA` (DEC-152 #9). Cerrar (`CERRADO`) solo lo hacen `jefe_operativo` y `administrador`; otro rol recibe `403`. Cancelar (`CANCELADO_POR_CLIENTE`) desde `APROBADO`, `ASIGNADO` o `APTO_PARA_SALIDA`: lo hace el `cliente` sobre su viaje y, en su nombre, `jefe_operativo` y `administrador` (DEC-156 #1); `supervisor` y `coordinador` no (DEC-156). El motivo (`causa`) es obligatorio para Operación (DEC-156 #2), como ya lo es para el cliente. La penalización sigue el origen del viaje: `cancelacion_con_penalizacion` es `true` si nació de una solicitud pagada y `false` si lo creó Operación (DEC-156 #3, DEC-148 #14 y #27). Esta cancelación en nombre del cliente es un adelanto del contrato: `operacion` la implementa después. En audiencia Cliente solo se admite `CANCELADO_POR_CLIENTE` sobre su propio viaje y con motivo: un viaje ajeno responde `404`, otro destino `403` y la falta de motivo `400`.
          */
         post: operations["transicionarViaje"];
         delete?: never;
@@ -112,7 +115,7 @@ export interface paths {
         put?: never;
         /**
          * Asignar la escolta (una o más unidades) en una escritura atómica.
-         * @description Reserva la `escolta` —una o más `unidades` (paquetes vehículo + custodios) del roster— con disponibilidad verificada en una sola transacción (ADR 31). La reserva es por `unidad` completa, no por vehículo y custodio por separado. Si alguna unidad no está disponible en la ventana, no se reserva parcialmente nada (409). La aptitud es informativa y NO condiciona la asignación en V1 (DEC-055).
+         * @description Reserva la `escolta` —una o más `unidades` (paquetes vehículo + custodios) del roster— con disponibilidad verificada en una sola transacción (ADR 31). La reserva es por `unidad` completa, no por vehículo y custodio por separado. Si alguna unidad no está disponible en la ventana, no se reserva parcialmente nada (409). La aptitud es informativa y NO condiciona la asignación en V1 (DEC-055). `operacion` no aplica una guarda de rol propia en esta operación, solo el alcance del viaje (DEC-149): `jefe_operativo` y `administrador` operan sobre todos los viajes; `monitorista`, `supervisor` y `coordinador`, solo sobre los de sus clientes (un viaje ajeno responde `404`); `ejecutivo`, `reaccion` y `cotizacion` reciben `403`. Asignar es facultad del `jefe_operativo` (DEC-060 #1); este contrato no promete `403` para `monitorista`, `supervisor` ni `coordinador`.
          */
         post: operations["asignarRecursos"];
         delete?: never;
@@ -142,7 +145,7 @@ export interface paths {
         head?: never;
         /**
          * Fijar el ETA estimado del viaje (captura manual del operador).
-         * @description En V1 el ETA es un dato capturado a mano, no un cálculo (ADR 20 / DEC-007). NO valida contra el grafo de transiciones —no es un cambio de estado—; sólo exige que el viaje no esté en un estado terminal. `operacion` guarda y devuelve el valor crudo; la obsolescencia (`stale`) la calcula el `bff` al leer, no este servicio (ADR 20).
+         * @description En V1 el ETA es un dato capturado a mano, no un cálculo (ADR 20 / DEC-007). NO valida contra el grafo de transiciones —no es un cambio de estado—; sólo exige que el viaje no esté en un estado terminal. `operacion` guarda y devuelve el valor crudo; la obsolescencia (`stale`) la calcula el `bff` al leer, no este servicio (ADR 20). Escriben `monitorista`, `supervisor` y `coordinador` (solo sobre los viajes de sus clientes; un viaje ajeno responde `404`) y `administrador` (todos); cualquier otro rol, incluidos `jefe_operativo` y el Cliente, recibe `403` (DEC-152 #9).
          */
         patch: operations["fijarEta"];
         trace?: never;
@@ -472,10 +475,16 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Listar entradas de bitácora (ordenadas por tiempo). */
+        /**
+         * Listar entradas de bitácora (ordenadas por tiempo).
+         * @description Lee quien tiene alcance sobre el viaje (DEC-149): `jefe_operativo` y `administrador` operan sobre todos los viajes; `monitorista`, `supervisor` y `coordinador`, solo sobre los de sus clientes (un viaje ajeno responde `404`); `ejecutivo`, `reaccion` y `cotizacion` reciben `403`. `operacion` no filtra por rol interno más allá del alcance: `jefe_operativo` la consulta en solo lectura (DEC-152 #6).
+         */
         get: operations["listarBitacora"];
         put?: never;
-        /** Registrar una entrada de bitácora (append-only). */
+        /**
+         * Registrar una entrada de bitácora (append-only).
+         * @description Escriben `monitorista`, `supervisor` y `coordinador` (solo sobre los viajes de sus clientes; un viaje ajeno responde `404`) y `administrador` (todos); cualquier otro rol, incluidos `jefe_operativo` y el Cliente, recibe `403` (DEC-152 #6 y #9: `jefe_operativo` solo consulta).
+         */
         post: operations["registrarEntradaBitacora"];
         delete?: never;
         options?: never;
@@ -494,11 +503,14 @@ export interface paths {
         };
         /**
          * Listar incidencias del viaje (ordenadas por apertura).
-         * @description Devuelve el histórico de incidencias del viaje, append-only: cada incidencia conserva su apertura y, si se resolvió, su cierre. Incluye tanto las `en_atencion` como las `resuelta`. `tipo_interno` es el catálogo operativo interno (DEC-006): la vista curada para el cliente la compone `bff`, no este contrato.
+         * @description Devuelve el histórico de incidencias del viaje, append-only: cada incidencia conserva su apertura y, si se resolvió, su cierre. Incluye tanto las `en_atencion` como las `resuelta`. `tipo_interno` es el catálogo operativo interno (DEC-006): la vista curada para el cliente la compone `bff`, no este contrato. Solo audiencia Interno: el Cliente recibe `404`. Lee quien tiene alcance sobre el viaje (DEC-149): `jefe_operativo` y `administrador` operan sobre todos los viajes; `monitorista`, `supervisor` y `coordinador`, solo sobre los de sus clientes (un viaje ajeno responde `404`); `ejecutivo`, `reaccion` y `cotizacion` reciben `403`. `jefe_operativo` la consulta en solo lectura (DEC-152 #6).
          */
         get: operations["listarIncidencias"];
         put?: never;
-        /** Abrir una incidencia (abre la condición ortogonal INCIDENCIA). */
+        /**
+         * Abrir una incidencia (abre la condición ortogonal INCIDENCIA).
+         * @description Abren `monitorista`, `supervisor` y `coordinador` (solo sobre los viajes de sus clientes; un viaje ajeno responde `404`) y `administrador` (todos); cualquier otro rol, incluidos `jefe_operativo`, `reaccion` (DEC-028) y el Cliente, recibe `403`.
+         */
         post: operations["abrirIncidencia"];
         delete?: never;
         options?: never;
@@ -524,7 +536,7 @@ export interface paths {
         head?: never;
         /**
          * Resolver una incidencia (cierra la condición).
-         * @description Al resolverse, el viaje regresa a su curso normal; el progreso nunca se perdió (§C.2). La resuelven `supervisor`, `coordinador` y `administrador` (DEC-152).
+         * @description Al resolverse, el viaje regresa a su curso normal; el progreso nunca se perdió (§C.2). La resuelven `supervisor`, `coordinador` y `administrador` (DEC-152). Un rol sin esa facultad recibe `403`, incluido `monitorista`, que puede abrir pero no resolver. Un viaje fuera del alcance de `supervisor` o `coordinador` responde `404`, igual que una incidencia que no está abierta.
          */
         patch: operations["resolverIncidencia"];
         trace?: never;
@@ -540,13 +552,13 @@ export interface paths {
         };
         /**
          * Listar estadías del viaje (ordenadas por inicio).
-         * @description Devuelve las estadías del viaje. La duración de cada una es DERIVABLE de `inicio` y `cierre`; el contrato no la expone como campo persistido.
+         * @description Devuelve las estadías del viaje. La duración de cada una es DERIVABLE de `inicio` y `cierre`; el contrato no la expone como campo persistido. Lee quien tiene alcance sobre el viaje (DEC-149): `jefe_operativo` y `administrador` operan sobre todos los viajes; `monitorista`, `supervisor` y `coordinador`, solo sobre los de sus clientes (un viaje ajeno responde `404`); `ejecutivo`, `reaccion` y `cotizacion` reciben `403`. `operacion` no filtra por rol interno más allá del alcance: `jefe_operativo` la consulta en solo lectura (DEC-152 #6).
          */
         get: operations["listarEstadias"];
         put?: never;
         /**
          * Abrir una estadía (parada durante el recorrido).
-         * @description Abre una estadía con su motivo y eje de autorización. Registra `inicio`. No cambia `viaje.estado` (el viaje sigue EN_TRANSITO). Varias estadías del viaje son válidas a lo largo del tiempo; su coexistencia con una condición INCIDENCIA también lo es (dimensiones distintas).
+         * @description Abre una estadía con su motivo y eje de autorización. Registra `inicio`. No cambia `viaje.estado` (el viaje sigue EN_TRANSITO). Varias estadías del viaje son válidas a lo largo del tiempo; su coexistencia con una condición INCIDENCIA también lo es (dimensiones distintas). Escriben `monitorista`, `supervisor` y `coordinador` (solo sobre los viajes de sus clientes; un viaje ajeno responde `404`) y `administrador` (todos); cualquier otro rol, incluidos `jefe_operativo` y el Cliente, recibe `403` (DEC-152 #9).
          */
         post: operations["abrirEstadia"];
         delete?: never;
@@ -573,7 +585,7 @@ export interface paths {
         head?: never;
         /**
          * Cerrar una estadía (registra el cierre).
-         * @description Registra `cierre` sobre una estadía abierta. La duración queda DERIVABLE de `inicio` y `cierre`; no se captura a mano ni se rotula. No cambia `viaje.estado`. El "reinicio de viaje" (DEC-013) cierra la estadía activa por esta misma ruta.
+         * @description Registra `cierre` sobre una estadía abierta. La duración queda DERIVABLE de `inicio` y `cierre`; no se captura a mano ni se rotula. No cambia `viaje.estado`. El "reinicio de viaje" (DEC-013) cierra la estadía activa por esta misma ruta. Escriben `monitorista`, `supervisor` y `coordinador` (solo sobre los viajes de sus clientes; un viaje ajeno responde `404`) y `administrador` (todos); cualquier otro rol, incluidos `jefe_operativo` y el Cliente, recibe `403` (DEC-152 #9).
          */
         patch: operations["cerrarEstadia"];
         trace?: never;
