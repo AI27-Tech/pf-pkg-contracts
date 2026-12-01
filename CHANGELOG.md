@@ -3,6 +3,28 @@
 Registro de cambios del repositorio. El formato y las reglas están definidos en
 `.kiro/steering/changelog.md`. Entradas en español, las más recientes primero.
 
+## Sin publicar — documentación de roles (DEC-158)
+
+**Sin ola propia: se publica con la siguiente.** Esta entrada no tiene número de ola ni fecha de publicación. No sube `VERSION` ni `packages/api-client-ts/package.json` y no lleva tag (DEC-158 #3). La siguiente ola que se publique le pone encabezado `[tracer.N]`.
+
+**Para quién:** `pf-web-frontend-internal` (qué rol puede qué operación y qué código recibe el resto), `pf-svc-bff` (guarda de rol de `listarGps`).
+
+**Resumen:** cambia SOLO descripciones de `bff.yaml`. Ninguna forma cambia: ni campos, ni tipos, ni enums, ni `required`. Los textos describen el código de `bff` `v0.1.27` y, en `listarGps` y la bandeja, la regla decidida en DEC-158.
+
+**Cambios:**
+- `listarGps` (DEC-158 #1): leen `jefe_operativo`, `monitorista`, `supervisor`, `coordinador`, `administrador` y `reaccion`; `cotizacion` y `ejecutivo` reciben `403`. **`bff` `v0.1.27` todavía no aplica esta guarda** (solo exige audiencia Interna); el texto describe la regla decidida y la guarda llega en un cambio aparte del `bff`.
+- `reporteViajes` y `reporteEstados` (DEC-152 #5): solo `monitorista`, `supervisor`, `coordinador` y `administrador`; el resto, `403`.
+- `listarAdjuntos` y `descargarAdjunto`: misma guarda de monitoreo, con el `404` de alcance que ya documentaban. `operacion.yaml` no cambia: `operacion` `v0.1.24` solo evalúa alcance en estas dos operaciones; el rol lo evalúa el `bff`.
+- `listarClientes` (DEC-152 #15): lo leen todos los roles internos, `administrador` incluido; el `bff` no aplica guarda por rol. El Cliente recibe `403`.
+- Vehículos y custodios (`listarVehiculos`, `obtenerVehiculo`, `listarCustodios`, `obtenerCustodio`, `crearVehiculo`, `actualizarVehiculo`, `crearCustodio`, `actualizarCustodio`; DEC-152 #3 y #12): el resto de los roles internos recibe `403`. El `bff` evalúa el rol antes de consultar el recurso; el `404` de recurso inexistente solo lo ve quien tiene permiso de lectura o escritura.
+- `listarTrabajoBandeja` (DEC-158 #2): un rol interno sin bandeja recibe `404` y no `403`, como excepción explícita de DEC-132 #1. La bandeja se resuelve desde la sesión (DEC-103) y para ese rol no existe.
+
+**Compatibilidad:** sin cambio de forma. Regenerado el cliente TS (`bff.gen.ts`, solo comentarios); el cliente Go no cambia.
+
+**Aviso al subir el pin del cliente Go (git-workflow §8):** sin enums nuevos ni constantes renombradas.
+
+**Archivos modificados:** `contracts/openapi/bff.yaml`, `packages/api-client-ts/src/openapi/bff.gen.ts` y `CHANGELOG.md`.
+
 ## 2026-11-30 17:29 [tracer.49] — documentación del contrato: roles por operación de viajes (DEC-152, DEC-157), `segundo_factor` obligatorio y cancelación de Operación (DEC-156, DEC-157)
 
 **Condición cumplida (DEC-157):** `operacion` `v0.1.24` y `bff` `v0.1.27` están en `-m` y tagueados. La ola `tracer.49` no se había tagueado, así que la corrección entra en la misma ola, sin subir `VERSION`.
