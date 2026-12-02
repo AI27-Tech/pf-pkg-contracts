@@ -1,0 +1,51 @@
+// Eventos de dominio de la familia `posicion.*`, publicados por `procesamiento`
+// (E2, DEC-159). Superficie AMPLIA e interna: no se difunde a clientes ni
+// activa `realtime`. Orden por agregado = unidad_id (MessageGroupId, ADR 29).
+//
+// `ingest` normaliza la señal de Motive y publica el hecho; `procesamiento` lo
+// consume en el mismo desplegable `tracking` y es el dueño de posiciones,
+// estado vivo y traza (DEC-159 #8). No se declara otro consumidor.
+syntax = "proto3";
+
+package ai27.eventos.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/AI27-Tech/pf-pkg-contracts/packages/api-client-go/eventos/ai27/eventos/v1;eventosv1";
+
+// posicion.normalizada — muestra de posición normalizada desde la señal cruda
+// del proveedor, con procedencia y referencias de atribución. Conserva
+// `located_at` (tiempo del proveedor) y `received_at` (tiempo de Argos) por
+// separado; el estado vivo solo avanza si `located_at` es más reciente.
+message PosicionNormalizada {
+  // Procedencia de la señal: `motive` en este incremento; admite `rpa` después.
+  string fuente = 1;
+  // Objeto rastreado: `unidad` en este incremento; admite `tracto` después.
+  string objeto = 2;
+  // Identificador del vehículo en Motive. Siempre se conserva.
+  string vehicle_id = 3;
+  // Dispositivo GPS de negocio (catálogo); vacío mientras no se resuelva.
+  string gps_id = 4;
+  // Unidad de Argos; vacío mientras la posición no esté atribuida.
+  string unidad_id = 5;
+  // Viaje de la asignación vigente; vacío si la unidad no tiene asignación.
+  string viaje_id = 6;
+  // Cliente derivado del viaje, nunca del roster de la unidad; vacío si no hay viaje.
+  string cliente_id = 7;
+  double lat = 8;
+  double lon = 9;
+  // Instante de la posición reportado por el proveedor.
+  google.protobuf.Timestamp located_at = 10;
+  // Instante de recepción en Argos.
+  google.protobuf.Timestamp received_at = 11;
+  // Rumbo en grados; 0 si el proveedor no lo entrega.
+  double rumbo = 12;
+  // Velocidad tal como la entrega el proveedor; 0 si no la entrega.
+  double velocidad = 13;
+  // Estado del vehículo del proveedor; no se traduce a estado del viaje.
+  string estado_vehiculo = 14;
+  // Payload crudo de la muestra, serializado como JSON.
+  string payload = 15;
+  // Identidad de la muestra para deduplicar (DEC-159 #4).
+  string dedup_key = 16;
+}

@@ -257,10 +257,14 @@ paths:
       tags: [viajes]
       summary: Detalle/seguimiento compuesto del viaje (lectura de hitos V1).
       description: >-
-        Lectura inicial y periódica de hitos V1 por POLLING HTTP (ADR 27). `bff`
-        compone: hito de estado, ETA manual con marca `stale` e incidencia
-        curada desde `operacion`. Para el cliente, la incidencia es la vista
-        curada (categoría + estado), nunca el tipo interno (DEC-006).
+        Lectura inicial y periódica por POLLING HTTP (ADR 27). `bff` compone:
+        hito de estado, ETA manual con marca `stale`, incidencia curada desde
+        `operacion` y la última `posicion` GPS de la unidad asignada al viaje
+        (DEC-159). Para el cliente, la incidencia es la vista curada
+        (categoría + estado), nunca el tipo interno (DEC-006). La posición no
+        expone `vehicle_id` ni el payload crudo del proveedor, y solo se incluye
+        si está atribuida a la unidad del viaje del cliente; si no hay, va
+        ausente o `null` (DEC-159 #7, #12 y #16).
       responses:
         "200":
           description: Vista compuesta del viaje.
@@ -4112,6 +4116,66 @@ components:
             lo usa para mostrar el aviso del 50% antes de cancelar (DEC-042) y su
             confirmación después. Argos solo marca; no calcula ni guarda el monto
             (DEC-148 #6). Ausente se lee como `false`.
+        posicion:
+          allOf: [{$ref: "#/components/schemas/PosicionCliente"}]
+          nullable: true
+          description: >-
+            Última posición GPS conocida de la unidad asignada al viaje
+            (DEC-159). Ausente o `null` cuando no hay posición atribuida a la
+            unidad del viaje; una posición no atribuida nunca se expone. La
+            frescura `stale` no la oculta: el cliente la ve etiquetada
+            (DEC-159 #7 y #12).
+
+    PosicionCliente:
+      type: object
+      additionalProperties: false
+      required: [objeto, unidad_id, lat, lon, located_at, recibida_at, frescura]
+      description: >-
+        Última posición GPS de la unidad asignada al viaje, tal como la expone
+        `bff` al cliente (DEC-159). Solo datos de posición: nunca `vehicle_id`,
+        `gps_id` ni el payload crudo de Motive, que son internos de
+        `procesamiento`. No recalcula el ETA (DEC-159 #12).
+      properties:
+        objeto:
+          type: string
+          enum: [unidad]
+          description: Objeto rastreado; en este incremento siempre `unidad`.
+        unidad_id: {$ref: "_comunes.yaml#/components/schemas/Id"}
+        lat:
+          type: number
+          format: double
+          description: Latitud en grados decimales (WGS84).
+        lon:
+          type: number
+          format: double
+          description: Longitud en grados decimales (WGS84).
+        located_at:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}]
+          description: Instante de la posición reportado por el proveedor GPS.
+        recibida_at:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}]
+          description: Instante en que Argos recibió la posición.
+        rumbo:
+          type: number
+          format: double
+          nullable: true
+          description: >-
+            Rumbo en grados tal como lo entrega el proveedor; `null` si no lo
+            entrega.
+        velocidad:
+          type: number
+          format: double
+          nullable: true
+          description: >-
+            Velocidad tal como la entrega el proveedor; `null` si no la entrega.
+        frescura:
+          type: string
+          enum: [en_vivo, stale]
+          description: >-
+            `en_vivo` si la posición está dentro del umbral de frescura
+            configurado; `stale` si lo excede (DEC-159 #11). La última posición
+            `stale` se muestra etiquetada; no se oculta ni se presenta como en
+            vivo (DEC-159 #12).
 
     # --- Descarga del expediente de UN viaje (E6-T3). Composición de ficha +
     #     bitácora + auditoría relevante, leída de `operacion`. Solo campos

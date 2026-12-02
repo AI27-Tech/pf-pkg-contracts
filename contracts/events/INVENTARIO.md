@@ -64,6 +64,7 @@ Reglas que este inventario materializa:
 | `emergencia.transferida` | 1 | `mensajeria` | `realtime`, `reportes` | `caso_emergencia_id` | restringida |
 | `emergencia.resuelta` | 1 | `mensajeria` | `realtime`, `reportes` | `caso_emergencia_id` | restringida |
 | `emergencia.cerrada` | 1 | `mensajeria` | `realtime`, `reportes` | `caso_emergencia_id` | restringida |
+| `posicion.normalizada` | 1 | `procesamiento` | `procesamiento` | `unidad_id` | amplia |
 
 ## Notas por familia
 
@@ -110,6 +111,19 @@ Reglas que este inventario materializa:
   (DEC-100 punto 1). `actor_real` no viaja; el cliente solo ve la vista mínima
   (ADR 21 §6).
 
+- **Posición (`posicion.normalizada`)** (`tracer.50`, DEC-159) — Muestra
+  normalizada de la señal GPS de Motive, publicada por `procesamiento` (el
+  módulo `ingest` del mismo desplegable `tracking` normaliza y publica; no se
+  declara otro productor). `procesamiento` es el único consumidor durable por
+  ahora. Superficie **amplia e interna**: no se difunde a clientes ni activa
+  `realtime`; la lectura del cliente viaja por `seguirViaje` (pull HTTP,
+  DEC-159 #16). Agregado = `unidad_id` (clave de orden interno, DEC-159 #10).
+  Conserva `located_at` y `received_at` por separado, procedencia (`fuente`,
+  `objeto`, `vehicle_id`), referencias opcionales de atribución (`gps_id`,
+  `unidad_id`, `viaje_id`, `cliente_id`), el payload crudo como JSON y la
+  `dedup_key`. Los duplicados y atrasos se conservan para diagnóstico; no son
+  errores de negocio (DEC-159 #4).
+
 ## Fuera del tracer (declarado, NO incluido)
 
 La familia de **bandeja** (revisión de colección) pertenece a la superficie
@@ -117,4 +131,6 @@ restringida y sigue declarada fuera. La familia de **emergencia** (E7) entró en
 `tracer.17` (ver tabla).
 Los eventos de telemetría/tracking (`sin_senal.*`, `telemetria.*`,
 `push.*`) son **V2** y no forman parte de ningún tema, cola ni clave de orden de
-V1 (ADR 20).
+V1 (ADR 20). La familia `posicion.*` entró en `tracer.50` (DEC-159) solo como
+hecho interno de `procesamiento`; no activa `sin_senal`, `telemetria`, `push` ni
+`realtime`.
