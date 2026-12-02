@@ -3,6 +3,49 @@
 Registro de cambios del repositorio. El formato y las reglas están definidos en
 `.kiro/steering/changelog.md`. Entradas en español, las más recientes primero.
 
+## 2026-12-02 13:53 [tracer.50] — posición GPS normalizada (DEC-159) y documentación de roles absorbida (DEC-158)
+
+**Para quién:** `pf-svc-procesamiento` (productor y único consumidor durable de `posicion.normalizada`), `pf-svc-bff` y `pf-web-frontend-client` (lectura de la posición en `seguirViaje`), y los consumidores de la documentación de roles de DEC-158 absorbida en esta ola.
+
+**Resumen:** ola aditiva de la posición GPS de Motive (DEC-159): nueva familia de eventos `posicion` con el hecho interno `posicion.normalizada`, y `ViajeSeguimiento` del `bff` con `posicion` opcional para el cliente. Absorbe la documentación de roles de DEC-158 que ya estaba en `-d` (PR #177). No activa `sin_senal`, `telemetria`, `push` ni `realtime`; no agrega endpoint interno de posición ni cambia contratos de Reacción.
+
+**Cambios:**
+- `contracts/events/ai27/eventos/v1/posicion.proto` (nuevo): `PosicionNormalizada` con `fuente`, `objeto`, `vehicle_id`, `gps_id`, `unidad_id`, `viaje_id`, `cliente_id`, `lat`, `lon`, `located_at`, `received_at`, `rumbo`, `velocidad`, `estado_vehiculo` y `dedup_key`. Los identificadores opcionales viajan vacíos cuando no aplican, siguiendo la convención de los `.proto` existentes. `rumbo` y `velocidad` son `optional double` de proto3: 0 es un valor real (norte / unidad detenida) y la ausencia queda distinguible. El payload crudo NO viaja por el bus: se conserva completo en el almacenamiento de `procesamiento`; el número 15 queda reservado. Clave de orden compuesta (DEC-159 #10): `unidad_id` cuando existe; si no, `fuente` + `vehicle_id`; `Sobre.agregado_id` se llena con `unidad_id` o, en su ausencia, con `motive:<vehicle_id>`, y nunca queda vacío.
+- `contracts/events/registro.tipos.yaml`: `posicion.normalizada` v1, productor `procesamiento`, consumidores durables `[procesamiento]`, agregado `unidad_id si existe, si no fuente + vehicle_id`, sensibilidad `restringida` (interna; no se difunde a clientes). `INVENTARIO.md` suma la fila, la nota de familia y la aclaración de que `sin_senal`, `telemetria`, `push` y `realtime` siguen fuera. El transporte concreto se define con ADR 2; el contrato solo fija la sensibilidad y NO usa `SobreVivo`, que es para entrega de realtime con destinatarios.
+- `contracts/openapi/bff.yaml`: `ViajeSeguimiento.posicion` OPCIONAL (`nullable`, no entra a `required`) con `objeto`, `unidad_id`, `lat`, `lon`, `located_at`, `recibida_at`, `rumbo`/`velocidad` opcionales y `frescura` `[en_vivo, stale]`. `rumbo` y `velocidad` documentan que 0 es un valor válido, no ausencia. No expone `vehicle_id`, `gps_id` ni payload. La ausencia (`null` o campo omitido) queda documentada: posición no atribuida o inexistente nunca se expone. `transiciones-cliente` reutiliza `ViajeSeguimiento`, así que hereda el campo opcional; no se crea un schema nuevo para esa operación.
+- `VERSION` y `packages/api-client-ts/package.json` a `v0.1.0-tracer.50` / `0.1.0-tracer.50`, tras verificar que `-d`, `-q`, `-m` y los tags no tenían `.50`.
+- Regenerados Go y TS con `make generate`. `README.md` actualiza la lista de capacidades fuera de la release.
+
+**Compatibilidad:** aditiva. Nuevo archivo `.proto`, nuevo tipo de evento y propiedad opcional de respuesta; `buf breaking` y `oasdiff` en verde. Correcciones de la revisión semántica (sensibilidad, clave compuesta y presencia de rumbo/velocidad) aplicadas sobre la misma rama antes de publicar.
+
+**Aviso al subir el pin del cliente Go (git-workflow §8):** sin renombres de constantes existentes. Se agregan `EnVivo` y `Stale` (`PosicionClienteFrescura`) y `PosicionClienteObjetoUnidad` (prefijada por el tipo `Unidad` del paquete, no por colisión de enums).
+
+**Verificación:** `make lint`, `make verify`, `make check-registro`, `make breaking`, `make breaking-openapi`, `make check-reproducible`, `make check-version-ts` y `make check-ts-exports` en verde. `make contract-tests` queda pendiente: requiere un tag publicado.
+
+**Archivos modificados:** `contracts/events/ai27/eventos/v1/posicion.proto`, `contracts/events/registro.tipos.yaml`, `contracts/events/INVENTARIO.md`, `contracts/openapi/bff.yaml`, `packages/api-client-go/eventos/ai27/eventos/v1/posicion.pb.go`, `packages/api-client-go/bff/bff.gen.go`, `packages/api-client-go/registro/registro.gen.go`, `packages/api-client-ts/src/eventos/ai27/eventos/v1/posicion_pb.ts`, `packages/api-client-ts/src/openapi/bff.gen.ts`, `packages/api-client-ts/src/registro/registro.gen.ts`, `packages/api-client-ts/package.json`, `VERSION`, `README.md` y `CHANGELOG.md`.
+
+## [tracer.50] — documentación de roles (DEC-158)
+
+**Absorbida por `tracer.50` (DEC-159).** Entró a `-d` sin ola propia (PR #177, DEC-158 #3) y se publica con la ola de posición GPS, que le pone encabezado `[tracer.50]`. No cambia forma por sí misma; el cambio de forma de esta ola es el de DEC-159.
+
+**Para quién:** `pf-web-frontend-internal` (qué rol puede qué operación y qué código recibe el resto), `pf-svc-bff` (guarda de rol de `listarGps`).
+
+**Resumen:** cambia SOLO descripciones de `bff.yaml`. Ninguna forma cambia: ni campos, ni tipos, ni enums, ni `required`. Los textos describen el código de `bff` `v0.1.27` y, en `listarGps` y la bandeja, la regla decidida en DEC-158.
+
+**Cambios:**
+- `listarGps` (DEC-158 #1): leen `jefe_operativo`, `monitorista`, `supervisor`, `coordinador`, `administrador` y `reaccion`; `cotizacion` y `ejecutivo` reciben `403`. **`bff` `v0.1.27` todavía no aplica esta guarda** (solo exige audiencia Interna); el texto describe la regla decidida y la guarda llega en un cambio aparte del `bff`.
+- `reporteViajes` y `reporteEstados` (DEC-152 #5): solo `monitorista`, `supervisor`, `coordinador` y `administrador`; el resto, `403`.
+- `listarAdjuntos` y `descargarAdjunto`: misma guarda de monitoreo, con el `404` de alcance que ya documentaban. `operacion.yaml` no cambia: `operacion` `v0.1.24` solo evalúa alcance en estas dos operaciones; el rol lo evalúa el `bff`.
+- `listarClientes` (DEC-152 #15): lo leen todos los roles internos, `administrador` incluido; el `bff` no aplica guarda por rol. El Cliente recibe `403`.
+- Vehículos y custodios (`listarVehiculos`, `obtenerVehiculo`, `listarCustodios`, `obtenerCustodio`, `crearVehiculo`, `actualizarVehiculo`, `crearCustodio`, `actualizarCustodio`; DEC-152 #3 y #12): el resto de los roles internos recibe `403`. El `bff` evalúa el rol antes de consultar el recurso; el `404` de recurso inexistente solo lo ve quien tiene permiso de lectura o escritura.
+- `listarTrabajoBandeja` (DEC-158 #2): un rol interno sin bandeja recibe `404` y no `403`, como excepción explícita de DEC-132 #1. La bandeja se resuelve desde la sesión (DEC-103) y para ese rol no existe.
+
+**Compatibilidad:** sin cambio de forma. Regenerado el cliente TS (`bff.gen.ts`, solo comentarios); el cliente Go no cambia.
+
+**Aviso al subir el pin del cliente Go (git-workflow §8):** sin enums nuevos ni constantes renombradas.
+
+**Archivos modificados:** `contracts/openapi/bff.yaml`, `packages/api-client-ts/src/openapi/bff.gen.ts` y `CHANGELOG.md`.
+
 ## 2026-11-30 17:29 [tracer.49] — documentación del contrato: roles por operación de viajes (DEC-152, DEC-157), `segundo_factor` obligatorio y cancelación de Operación (DEC-156, DEC-157)
 
 **Condición cumplida (DEC-157):** `operacion` `v0.1.24` y `bff` `v0.1.27` están en `-m` y tagueados. La ola `tracer.49` no se había tagueado, así que la corrección entra en la misma ola, sin subir `VERSION`.

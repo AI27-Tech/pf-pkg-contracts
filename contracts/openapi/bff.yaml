@@ -257,10 +257,14 @@ paths:
       tags: [viajes]
       summary: Detalle/seguimiento compuesto del viaje (lectura de hitos V1).
       description: >-
-        Lectura inicial y periódica de hitos V1 por POLLING HTTP (ADR 27). `bff`
-        compone: hito de estado, ETA manual con marca `stale` e incidencia
-        curada desde `operacion`. Para el cliente, la incidencia es la vista
-        curada (categoría + estado), nunca el tipo interno (DEC-006).
+        Lectura inicial y periódica por POLLING HTTP (ADR 27). `bff` compone:
+        hito de estado, ETA manual con marca `stale`, incidencia curada desde
+        `operacion` y la última `posicion` GPS de la unidad asignada al viaje
+        (DEC-159). Para el cliente, la incidencia es la vista curada
+        (categoría + estado), nunca el tipo interno (DEC-006). La posición no
+        expone `vehicle_id` ni el payload crudo del proveedor, y solo se incluye
+        si está atribuida a la unidad del viaje del cliente; si no hay, va
+        ausente o `null` (DEC-159 #7, #12 y #16).
       responses:
         "200":
           description: Vista compuesta del viaje.
@@ -1469,9 +1473,12 @@ paths:
         `mensajeria.listarTrabajoBandeja`; el frontend no pasa id de bandeja.
         La bandeja única de chat la ven el rol `ejecutivo` (DEC-127) y, solo en
         lectura, `supervisor`/`coordinador` (DEC-131). El `administrador` la ve
-        y escribe como `ejecutivo` (DEC-152). Otro rol recibe `404` (no tiene
-        bandeja). Sin acotar por el tenant de quien pregunta
-        (DEC-129).
+        y escribe como `ejecutivo` (DEC-152). Otro rol interno recibe `404`,
+        no `403`: es una excepción explícita de DEC-132 #1 (DEC-158 #2). La
+        bandeja se resuelve desde la sesión (DEC-103) y para ese rol no
+        existe, así que no hay un recurso al que negarle el acceso. El
+        Cliente recibe `403` por audiencia. Sin acotar por el tenant de quien
+        pregunta (DEC-129).
 
         Sin `desde_revision` es el BOOTSTRAP: devuelve el trabajo actual y la
         `revision` de la colección (ADR 28 §2, §3). Con `desde_revision` es el
@@ -2261,9 +2268,13 @@ paths:
       description: >-
         Solo audiencia Interno. Reenvía a `catalogos.listarClientes` y devuelve
         todos los clientes `activo`, paginados por cursor, para el selector de
-        viaje y los nombres de la bandeja (DEC-118 #1, DEC-152 #15). Este
-        listado no filtra por alcance ni concede permiso para crear viajes;
-        la autorización por rol se comprueba al crear el viaje.
+        viaje y los nombres de la bandeja (DEC-118 #1, DEC-152 #15). Lo leen
+        todos los roles internos (`jefe_operativo`, `monitorista`,
+        `supervisor`, `coordinador`, `ejecutivo`, `reaccion`, `cotizacion` y
+        `administrador`): el `bff` solo exige audiencia Interno y no aplica
+        guarda por rol. El Cliente recibe `403`. Este listado no filtra por
+        alcance ni concede permiso para crear viajes; la autorización por rol
+        se comprueba al crear el viaje.
       parameters:
       - name: cursor
         in: query
@@ -2544,7 +2555,8 @@ paths:
       description: >-
         Solo audiencia Interno. Reenvía a `catalogos.listarVehiculos`, paginado
         por cursor, con vehículos activos e inactivos (`catalogos` no filtra por
-        estado). Leen `jefe_operativo`, `coordinador` y `administrador`.
+        estado). Leen `jefe_operativo`, `coordinador` y `administrador`;
+        el resto de los roles internos recibe `403` (DEC-152 #3).
       parameters:
       - name: cursor
         in: query
@@ -2565,7 +2577,8 @@ paths:
       summary: Alta de un vehículo (audiencia interna).
       description: >-
         Solo audiencia Interno. Reenvía a `catalogos.crearVehiculo`, que crea la
-        versión 1. Escriben `coordinador` y `administrador` (DEC-152 #3).
+        versión 1. Escriben `coordinador` y `administrador` (DEC-152 #3); el resto de los
+        roles internos, `jefe_operativo` incluido, recibe `403`.
       requestBody:
         required: true
         content:
@@ -2595,7 +2608,9 @@ paths:
       description: >-
         Solo audiencia Interno. Reenvía a `catalogos.obtenerVehiculo` y devuelve
         la versión vigente. Leen `jefe_operativo`, `coordinador` y
-        `administrador`.
+        `administrador`; el resto de los roles internos recibe `403` antes de
+        consultar el recurso, así que un rol sin permiso no distingue si
+        existe (`404` solo para quien sí lee).
       responses:
         "200":
           description: Vehículo.
@@ -2612,7 +2627,8 @@ paths:
       description: >-
         Solo audiencia Interno. Reenvía a `catalogos.actualizarVehiculo`, que no
         sobrescribe: crea la versión siguiente. Activar o desactivar es cambiar
-        `estado`. Escriben `coordinador` y `administrador` (DEC-152 #3).
+        `estado`. Escriben `coordinador` y `administrador` (DEC-152 #3); el resto de los
+        roles internos, `jefe_operativo` incluido, recibe `403`.
       requestBody:
         required: true
         content:
@@ -2638,7 +2654,8 @@ paths:
       description: >-
         Solo audiencia Interno. Reenvía a `catalogos.listarCustodios`, paginado
         por cursor, con custodios activos e inactivos (`catalogos` no filtra por
-        estado). Leen `jefe_operativo`, `coordinador` y `administrador`.
+        estado). Leen `jefe_operativo`, `coordinador` y `administrador`;
+        el resto de los roles internos recibe `403` (DEC-152 #3).
       parameters:
       - name: cursor
         in: query
@@ -2659,7 +2676,8 @@ paths:
       summary: Alta de un custodio (audiencia interna).
       description: >-
         Solo audiencia Interno. Reenvía a `catalogos.crearCustodio`, que crea la
-        versión 1. Escriben `coordinador` y `administrador` (DEC-152 #3).
+        versión 1. Escriben `coordinador` y `administrador` (DEC-152 #3); el resto de los
+        roles internos, `jefe_operativo` incluido, recibe `403`.
       requestBody:
         required: true
         content:
@@ -2689,7 +2707,9 @@ paths:
       description: >-
         Solo audiencia Interno. Reenvía a `catalogos.obtenerCustodio` y devuelve
         la versión vigente. Leen `jefe_operativo`, `coordinador` y
-        `administrador`.
+        `administrador`; el resto de los roles internos recibe `403` antes de
+        consultar el recurso, así que un rol sin permiso no distingue si
+        existe (`404` solo para quien sí lee).
       responses:
         "200":
           description: Custodio.
@@ -2706,7 +2726,8 @@ paths:
       description: >-
         Solo audiencia Interno. Reenvía a `catalogos.actualizarCustodio`, que no
         sobrescribe: crea la versión siguiente. Activar o desactivar es cambiar
-        `estado`. Escriben `coordinador` y `administrador` (DEC-152 #3).
+        `estado`. Escriben `coordinador` y `administrador` (DEC-152 #3); el resto de los
+        roles internos, `jefe_operativo` incluido, recibe `403`.
       requestBody:
         required: true
         content:
@@ -3524,7 +3545,12 @@ paths:
       operationId: listarGps
       tags: [viajes]
       summary: Listar dispositivos GPS del catálogo (audiencia interna).
-      description: Reenvía a `catalogos.listarGps`. Solo dispositivos activos.
+      description: >-
+        Reenvía a `catalogos.listarGps`. Solo dispositivos activos. Leen
+        `jefe_operativo`, `monitorista`, `supervisor`, `coordinador`,
+        `administrador` y `reaccion`; `cotizacion` y `ejecutivo` reciben `403`
+        (DEC-158 #1, coherente con DEC-152 #4 y DEC-046). El Cliente recibe
+        `403` por audiencia.
       parameters:
       - name: cursor
         in: query
@@ -3562,7 +3588,10 @@ paths:
         Reenvía a `reportes.reporteViajes`. Sin `en_curso`, `desde` y `hasta`
         son obligatorios (400 si falta alguno). Con `en_curso=true` devuelve los
         viajes en estado no terminal sin importar su fecha de creación; `desde`
-        y `hasta` son entonces opcionales y, si se mandan, se intersecan.
+        y `hasta` son entonces opcionales y, si se mandan, se intersecan. Solo
+        monitoreo: `monitorista`, `supervisor`, `coordinador` y `administrador`;
+        cualquier otro rol, el Cliente incluido, recibe `403` antes de
+        reenviar (DEC-152 #5).
       parameters:
       - name: desde
         in: query
@@ -3596,7 +3625,10 @@ paths:
       operationId: reporteEstados
       tags: [reportes]
       summary: Distribución y tiempos de permanencia por estado (audiencia interna).
-      description: Reenvía a `reportes.reporteEstados`.
+      description: >-
+        Reenvía a `reportes.reporteEstados`. Solo monitoreo: `monitorista`,
+        `supervisor`, `coordinador` y `administrador`; cualquier otro rol, el
+        Cliente incluido, recibe `403` antes de reenviar (DEC-152 #5).
       parameters:
       - name: desde
         in: query
@@ -3641,8 +3673,10 @@ paths:
         Reenvía a `operacion.listarAdjuntos`. No devuelve bytes. El
         `estado_escaneo` de cada adjunto se refresca releyendo esta lista
         (sondeo HTTP, ADR 27): no hay evento de empuje para el fin del escaneo.
-        Un viaje fuera del alcance del llamante responde 404 antes de listar
-        nada (DEC-149).
+        Solo monitoreo: `monitorista`, `supervisor`, `coordinador` y
+        `administrador`; el resto de los roles, el Cliente incluido, recibe
+        `403` antes de reenviar. Un viaje fuera del alcance del llamante
+        responde 404 antes de listar nada (DEC-149).
       responses:
         "200":
           description: Adjuntos del viaje.
@@ -3702,8 +3736,10 @@ paths:
       description: >-
         Reenvía a `operacion.descargarAdjunto`. Devuelve una URL de vida corta
         del almacenamiento de objetos; los bytes NO pasan por el `bff`. Cada
-        descarga la audita `operacion`. Un viaje fuera del alcance del llamante
-        responde 404 antes de autorizar nada (DEC-149).
+        descarga la audita `operacion`. Solo monitoreo: `monitorista`,
+        `supervisor`, `coordinador` y `administrador`; el resto de los roles, el
+        Cliente incluido, recibe `403` antes de reenviar. Un viaje fuera del
+        alcance del llamante responde 404 antes de autorizar nada (DEC-149).
       responses:
         "200":
           description: Autorización de descarga.
@@ -4080,6 +4116,67 @@ components:
             lo usa para mostrar el aviso del 50% antes de cancelar (DEC-042) y su
             confirmación después. Argos solo marca; no calcula ni guarda el monto
             (DEC-148 #6). Ausente se lee como `false`.
+        posicion:
+          allOf: [{$ref: "#/components/schemas/PosicionCliente"}]
+          nullable: true
+          description: >-
+            Última posición GPS conocida de la unidad asignada al viaje
+            (DEC-159). Ausente o `null` cuando no hay posición atribuida a la
+            unidad del viaje; una posición no atribuida nunca se expone. La
+            frescura `stale` no la oculta: el cliente la ve etiquetada
+            (DEC-159 #7 y #12).
+
+    PosicionCliente:
+      type: object
+      additionalProperties: false
+      required: [objeto, unidad_id, lat, lon, located_at, recibida_at, frescura]
+      description: >-
+        Última posición GPS de la unidad asignada al viaje, tal como la expone
+        `bff` al cliente (DEC-159). Solo datos de posición: nunca `vehicle_id`,
+        `gps_id` ni el payload crudo de Motive, que son internos de
+        `procesamiento`. No recalcula el ETA (DEC-159 #12).
+      properties:
+        objeto:
+          type: string
+          enum: [unidad]
+          description: Objeto rastreado; en este incremento siempre `unidad`.
+        unidad_id: {$ref: "_comunes.yaml#/components/schemas/Id"}
+        lat:
+          type: number
+          format: double
+          description: Latitud en grados decimales (WGS84).
+        lon:
+          type: number
+          format: double
+          description: Longitud en grados decimales (WGS84).
+        located_at:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}]
+          description: Instante de la posición reportado por el proveedor GPS.
+        recibida_at:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}]
+          description: Instante en que Argos recibió la posición.
+        rumbo:
+          type: number
+          format: double
+          nullable: true
+          description: >-
+            Rumbo en grados tal como lo entrega el proveedor; `null` u omitido
+            si no lo entrega. `0` es un valor válido (norte), no ausencia.
+        velocidad:
+          type: number
+          format: double
+          nullable: true
+          description: >-
+            Velocidad tal como la entrega el proveedor; `null` u omitida si no
+            la entrega. `0` es un valor válido (unidad detenida), no ausencia.
+        frescura:
+          type: string
+          enum: [en_vivo, stale]
+          description: >-
+            `en_vivo` si la posición está dentro del umbral de frescura
+            configurado; `stale` si lo excede (DEC-159 #11). La última posición
+            `stale` se muestra etiquetada; no se oculta ni se presenta como en
+            vivo (DEC-159 #12).
 
     # --- Descarga del expediente de UN viaje (E6-T3). Composición de ficha +
     #     bitácora + auditoría relevante, leída de `operacion`. Solo campos
