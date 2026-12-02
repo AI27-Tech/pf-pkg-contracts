@@ -39,8 +39,10 @@ señal, geocercas). Que una capacidad esté decidida no obliga a incluirla en
 > **Olas posteriores.** La línea de arriba describe el corte de `tracer.2`.
 > Desde entonces entraron, como releases aditivas compatibles: mensajería y
 > bandeja compartida (`tracer.7`, catch-up de bandeja en `tracer.14`) y
-> **emergencias/Reacción (`tracer.17`)**. Lo único que sigue fuera es la
-> capacidad V2 (telemetría, posiciones, señal, geocercas). El archivo
+> **emergencias/Reacción (`tracer.17`)** y la **posición GPS normalizada**
+> (`tracer.50`, DEC-159: familia `posicion.*` y `posicion` opcional en
+> `ViajeSeguimiento`). Lo único que sigue fuera es la telemetría/tracking de
+> `sin_senal`, `telemetria`, `push`, `realtime` y geocercas. El archivo
 > `VERSION` fija la ola vigente.
 
 ---

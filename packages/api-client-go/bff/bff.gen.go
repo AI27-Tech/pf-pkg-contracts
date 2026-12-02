@@ -162,6 +162,17 @@ const (
 	OrigenActivacionOperacion OrigenActivacion = "operacion"
 )
 
+// Defines values for PosicionClienteFrescura.
+const (
+	EnVivo PosicionClienteFrescura = "en_vivo"
+	Stale  PosicionClienteFrescura = "stale"
+)
+
+// Defines values for PosicionClienteObjeto.
+const (
+	PosicionClienteObjetoUnidad PosicionClienteObjeto = "unidad"
+)
+
 // Defines values for Rol.
 const (
 	RolAdministrador Rol = "administrador"
@@ -1363,6 +1374,42 @@ type PagoEntrada struct {
 	Referencia *string `json:"referencia"`
 }
 
+// PosicionCliente Última posición GPS de la unidad asignada al viaje, tal como la expone `bff` al cliente (DEC-159). Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo de Motive, que son internos de `procesamiento`. No recalcula el ETA (DEC-159 #12).
+type PosicionCliente struct {
+	// Frescura `en_vivo` si la posición está dentro del umbral de frescura configurado; `stale` si lo excede (DEC-159 #11). La última posición `stale` se muestra etiquetada; no se oculta ni se presenta como en vivo (DEC-159 #12).
+	Frescura PosicionClienteFrescura `json:"frescura"`
+
+	// Lat Latitud en grados decimales (WGS84).
+	Lat float64 `json:"lat"`
+
+	// LocatedAt Instante de la posición reportado por el proveedor GPS.
+	LocatedAt MarcaTiempo `json:"located_at"`
+
+	// Lon Longitud en grados decimales (WGS84).
+	Lon float64 `json:"lon"`
+
+	// Objeto Objeto rastreado; en este incremento siempre `unidad`.
+	Objeto PosicionClienteObjeto `json:"objeto"`
+
+	// RecibidaAt Instante en que Argos recibió la posición.
+	RecibidaAt MarcaTiempo `json:"recibida_at"`
+
+	// Rumbo Rumbo en grados tal como lo entrega el proveedor; `null` u omitido si no lo entrega. `0` es un valor válido (norte), no ausencia.
+	Rumbo *float64 `json:"rumbo"`
+
+	// UnidadId Identificador único (UUID). Nunca un correlativo expuesto.
+	UnidadId Id `json:"unidad_id"`
+
+	// Velocidad Velocidad tal como la entrega el proveedor; `null` u omitida si no la entrega. `0` es un valor válido (unidad detenida), no ausencia.
+	Velocidad *float64 `json:"velocidad"`
+}
+
+// PosicionClienteFrescura `en_vivo` si la posición está dentro del umbral de frescura configurado; `stale` si lo excede (DEC-159 #11). La última posición `stale` se muestra etiquetada; no se oculta ni se presenta como en vivo (DEC-159 #12).
+type PosicionClienteFrescura string
+
+// PosicionClienteObjeto Objeto rastreado; en este incremento siempre `unidad`.
+type PosicionClienteObjeto string
+
 // ReciboEntrada defines model for ReciboEntrada.
 type ReciboEntrada struct {
 	// HastaSecuencia Secuencia canónica de mensaje, monotónica POR CONVERSACIÓN. No es una versión de reclamo ni el `seq` de transporte de `realtime`.
@@ -1863,6 +1910,9 @@ type ViajeSeguimiento struct {
 	// Id Identificador único (UUID). Nunca un correlativo expuesto.
 	Id          Id                 `json:"id"`
 	Incidencias []IncidenciaCurada `json:"incidencias"`
+
+	// Posicion Última posición GPS conocida de la unidad asignada al viaje (DEC-159). Ausente o `null` cuando no hay posición atribuida a la unidad del viaje; una posición no atribuida nunca se expone. La frescura `stale` no la oculta: el cliente la ve etiquetada (DEC-159 #7 y #12).
+	Posicion *PosicionCliente `json:"posicion"`
 }
 
 // Conflicto defines model for Conflicto.

@@ -103,7 +103,7 @@ export interface paths {
         };
         /**
          * Detalle/seguimiento compuesto del viaje (lectura de hitos V1).
-         * @description Lectura inicial y periódica de hitos V1 por POLLING HTTP (ADR 27). `bff` compone: hito de estado, ETA manual con marca `stale` e incidencia curada desde `operacion`. Para el cliente, la incidencia es la vista curada (categoría + estado), nunca el tipo interno (DEC-006).
+         * @description Lectura inicial y periódica por POLLING HTTP (ADR 27). `bff` compone: hito de estado, ETA manual con marca `stale`, incidencia curada desde `operacion` y la última `posicion` GPS de la unidad asignada al viaje (DEC-159). Para el cliente, la incidencia es la vista curada (categoría + estado), nunca el tipo interno (DEC-006). La posición no expone `vehicle_id` ni el payload crudo del proveedor, y solo se incluye si está atribuida a la unidad del viaje del cliente; si no hay, va ausente o `null` (DEC-159 #7, #12 y #16).
          */
         get: operations["seguirViaje"];
         put?: never;
@@ -2026,6 +2026,46 @@ export interface components {
             incidencias: components["schemas"]["IncidenciaCurada"][];
             /** @description `true` si cancelar este viaje lleva marca de penalización, o ya la lleva por haberse cancelado: el viaje nació de una solicitud pagada (DEC-148 #14). `false` si lo creó Operación (DEC-148 #27). El cliente lo usa para mostrar el aviso del 50% antes de cancelar (DEC-042) y su confirmación después. Argos solo marca; no calcula ni guarda el monto (DEC-148 #6). Ausente se lee como `false`. */
             cancelacion_con_penalizacion?: boolean;
+            /** @description Última posición GPS conocida de la unidad asignada al viaje (DEC-159). Ausente o `null` cuando no hay posición atribuida a la unidad del viaje; una posición no atribuida nunca se expone. La frescura `stale` no la oculta: el cliente la ve etiquetada (DEC-159 #7 y #12). */
+            posicion?: components["schemas"]["PosicionCliente"] | null;
+        };
+        /** @description Última posición GPS de la unidad asignada al viaje, tal como la expone `bff` al cliente (DEC-159). Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo de Motive, que son internos de `procesamiento`. No recalcula el ETA (DEC-159 #12). */
+        PosicionCliente: {
+            /**
+             * @description Objeto rastreado; en este incremento siempre `unidad`.
+             * @enum {string}
+             */
+            objeto: "unidad";
+            unidad_id: components["schemas"]["Id"];
+            /**
+             * Format: double
+             * @description Latitud en grados decimales (WGS84).
+             */
+            lat: number;
+            /**
+             * Format: double
+             * @description Longitud en grados decimales (WGS84).
+             */
+            lon: number;
+            /** @description Instante de la posición reportado por el proveedor GPS. */
+            located_at: components["schemas"]["MarcaTiempo"];
+            /** @description Instante en que Argos recibió la posición. */
+            recibida_at: components["schemas"]["MarcaTiempo"];
+            /**
+             * Format: double
+             * @description Rumbo en grados tal como lo entrega el proveedor; `null` u omitido si no lo entrega. `0` es un valor válido (norte), no ausencia.
+             */
+            rumbo?: number | null;
+            /**
+             * Format: double
+             * @description Velocidad tal como la entrega el proveedor; `null` u omitida si no la entrega. `0` es un valor válido (unidad detenida), no ausencia.
+             */
+            velocidad?: number | null;
+            /**
+             * @description `en_vivo` si la posición está dentro del umbral de frescura configurado; `stale` si lo excede (DEC-159 #11). La última posición `stale` se muestra etiquetada; no se oculta ni se presenta como en vivo (DEC-159 #12).
+             * @enum {string}
+             */
+            frescura: "en_vivo" | "stale";
         };
         /** @description Expediente de exportación de un viaje. Lo compone `bff` leyendo de `operacion`. No contiene cuenta espejo ni `clave_amago` (no existen en el modelo V1, DEC-009/DEC-039). */
         DescargaViaje: {

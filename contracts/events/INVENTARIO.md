@@ -21,7 +21,8 @@ Reglas que este inventario materializa:
   del fanout y, si llega a un consumidor, se trata como evento venenoso.
 - La superficie amplia lleva metadatos no sensibles. Desde `tracer.7` la
   superficie restringida incluye la conversación (E3); desde `tracer.17` también
-  la emergencia (E7). La bandeja (revisión de colección) sigue fuera.
+  la emergencia (E7); desde `tracer.50`, la posición GPS normalizada (DEC-159).
+  La bandeja (revisión de colección) sigue fuera.
 
 ## Familias del tracer
 
@@ -64,6 +65,7 @@ Reglas que este inventario materializa:
 | `emergencia.transferida` | 1 | `mensajeria` | `realtime`, `reportes` | `caso_emergencia_id` | restringida |
 | `emergencia.resuelta` | 1 | `mensajeria` | `realtime`, `reportes` | `caso_emergencia_id` | restringida |
 | `emergencia.cerrada` | 1 | `mensajeria` | `realtime`, `reportes` | `caso_emergencia_id` | restringida |
+| `posicion.normalizada` | 1 | `procesamiento` | `procesamiento` | `unidad_id` si existe, si no `fuente` + `vehicle_id` | restringida |
 
 ## Notas por familia
 
@@ -110,6 +112,28 @@ Reglas que este inventario materializa:
   (DEC-100 punto 1). `actor_real` no viaja; el cliente solo ve la vista mínima
   (ADR 21 §6).
 
+- **Posición (`posicion.normalizada`)** (`tracer.50`, DEC-159) — Muestra
+  normalizada de la señal GPS de Motive, publicada por `procesamiento` (el
+  módulo `ingest` del mismo desplegable `tracking` normaliza y publica; no se
+  declara otro productor). `procesamiento` es el único consumidor durable por
+  ahora. Superficie **restringida e interna**: no se difunde a clientes ni
+  activa `realtime`; la lectura del cliente viaja por `seguirViaje` (pull HTTP,
+  DEC-159 #16). El transporte concreto se define con **ADR 2**; este contrato
+  solo fija la sensibilidad. **No usa `SobreVivo`**: ese sobre es para entrega
+  de realtime con destinatarios (ADR 28), no para este hecho interno.
+  Agregado = `unidad_id` cuando existe; si no, `fuente` + `vehicle_id`
+  (DEC-159 #10). `Sobre.agregado_id` (MessageGroupId) se llena con `unidad_id`
+  cuando existe y, si no, con `motive:<vehicle_id>`: nunca queda vacío, ni
+  siquiera para posiciones no atribuidas.
+  Conserva `located_at` y `received_at` por separado, procedencia (`fuente`,
+  `objeto`, `vehicle_id`), referencias opcionales de atribución (`gps_id`,
+  `unidad_id`, `viaje_id`, `cliente_id`) y la `dedup_key`. El payload crudo
+  **no viaja por el bus**: se conserva completo en el almacenamiento de
+  `procesamiento`. `rumbo` y `velocidad` son `optional double` (proto3): la
+  ausencia significa que el proveedor no los entregó y `0` es un valor real
+  (norte / unidad detenida). Los duplicados y atrasos se conservan para
+  diagnóstico; no son errores de negocio (DEC-159 #4).
+
 ## Fuera del tracer (declarado, NO incluido)
 
 La familia de **bandeja** (revisión de colección) pertenece a la superficie
@@ -117,4 +141,6 @@ restringida y sigue declarada fuera. La familia de **emergencia** (E7) entró en
 `tracer.17` (ver tabla).
 Los eventos de telemetría/tracking (`sin_senal.*`, `telemetria.*`,
 `push.*`) son **V2** y no forman parte de ningún tema, cola ni clave de orden de
-V1 (ADR 20).
+V1 (ADR 20). La familia `posicion.*` entró en `tracer.50` (DEC-159) solo como
+hecho interno de `procesamiento`; no activa `sin_senal`, `telemetria`, `push` ni
+`realtime`.
