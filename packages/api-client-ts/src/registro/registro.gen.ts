@@ -322,6 +322,14 @@ export const TIPOS_EVENTO: readonly TipoEvento[] = [
     agregado: "caso_emergencia_id",
     sensibilidad: Sensibilidad.Restringida,
   },
+  {
+    tipo: "posicion.normalizada",
+    version: 1,
+    productor: "procesamiento",
+    consumidoresDurables: ["procesamiento"],
+    agregado: "unidad_id si existe, si no fuente + vehicle_id",
+    sensibilidad: Sensibilidad.Restringida,
+  },
 ];
 
 const porTipo: ReadonlyMap<string, TipoEvento> = new Map(
