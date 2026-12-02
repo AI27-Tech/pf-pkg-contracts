@@ -4160,14 +4160,15 @@ components:
           format: double
           nullable: true
           description: >-
-            Rumbo en grados tal como lo entrega el proveedor; `null` si no lo
-            entrega.
+            Rumbo en grados tal como lo entrega el proveedor; `null` u omitido
+            si no lo entrega. `0` es un valor válido (norte), no ausencia.
         velocidad:
           type: number
           format: double
           nullable: true
           description: >-
-            Velocidad tal como la entrega el proveedor; `null` si no la entrega.
+            Velocidad tal como la entrega el proveedor; `null` u omitida si no
+            la entrega. `0` es un valor válido (unidad detenida), no ausencia.
         frescura:
           type: string
           enum: [en_vivo, stale]

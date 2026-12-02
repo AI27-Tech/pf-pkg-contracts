@@ -1394,13 +1394,13 @@ type PosicionCliente struct {
 	// RecibidaAt Instante en que Argos recibió la posición.
 	RecibidaAt MarcaTiempo `json:"recibida_at"`
 
-	// Rumbo Rumbo en grados tal como lo entrega el proveedor; `null` si no lo entrega.
+	// Rumbo Rumbo en grados tal como lo entrega el proveedor; `null` u omitido si no lo entrega. `0` es un valor válido (norte), no ausencia.
 	Rumbo *float64 `json:"rumbo"`
 
 	// UnidadId Identificador único (UUID). Nunca un correlativo expuesto.
 	UnidadId Id `json:"unidad_id"`
 
-	// Velocidad Velocidad tal como la entrega el proveedor; `null` si no la entrega.
+	// Velocidad Velocidad tal como la entrega el proveedor; `null` u omitida si no la entrega. `0` es un valor válido (unidad detenida), no ausencia.
 	Velocidad *float64 `json:"velocidad"`
 }
 

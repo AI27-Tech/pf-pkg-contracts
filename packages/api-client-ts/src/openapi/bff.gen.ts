@@ -2053,12 +2053,12 @@ export interface components {
             recibida_at: components["schemas"]["MarcaTiempo"];
             /**
              * Format: double
-             * @description Rumbo en grados tal como lo entrega el proveedor; `null` si no lo entrega.
+             * @description Rumbo en grados tal como lo entrega el proveedor; `null` u omitido si no lo entrega. `0` es un valor válido (norte), no ausencia.
              */
             rumbo?: number | null;
             /**
              * Format: double
-             * @description Velocidad tal como la entrega el proveedor; `null` si no la entrega.
+             * @description Velocidad tal como la entrega el proveedor; `null` u omitida si no la entrega. `0` es un valor válido (unidad detenida), no ausencia.
              */
             velocidad?: number | null;
             /**

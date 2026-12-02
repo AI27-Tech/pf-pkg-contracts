@@ -328,8 +328,8 @@ var Tipos = []TipoEvento{
 		Version:              1,
 		Productor:            "procesamiento",
 		ConsumidoresDurables: []string{"procesamiento"},
-		Agregado:             "unidad_id",
-		Sensibilidad:         SensibilidadAmplia,
+		Agregado:             "unidad_id si existe, si no fuente + vehicle_id",
+		Sensibilidad:         SensibilidadRestringida,
 	},
 }
 

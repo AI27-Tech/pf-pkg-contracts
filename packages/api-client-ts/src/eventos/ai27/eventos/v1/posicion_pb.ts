@@ -1,6 +1,11 @@
 // Eventos de dominio de la familia `posicion.*`, publicados por `procesamiento`
-// (E2, DEC-159). Superficie AMPLIA e interna: no se difunde a clientes ni
-// activa `realtime`. Orden por agregado = unidad_id (MessageGroupId, ADR 29).
+// (E2, DEC-159). Superficie RESTRINGIDA e interna: no se difunde a clientes ni
+// activa `realtime`. El transporte concreto se define con ADR 2; este contrato
+// solo fija la sensibilidad. NO usa `SobreVivo`: ese sobre es para entrega de
+// realtime con destinatarios (ADR 28).
+//
+// Clave de orden compuesta: `unidad_id` cuando existe; si no, `fuente +
+// vehicle_id`. `Sobre.agregado_id` (MessageGroupId, ADR 29) nunca queda vacío.
 //
 // `ingest` normaliza la señal de Motive y publica el hecho; `procesamiento` lo
 // consume en el mismo desplegable `tracking` y es el dueño de posiciones,
@@ -19,6 +24,11 @@ import { Message, proto3, Timestamp } from "@bufbuild/protobuf";
  * del proveedor, con procedencia y referencias de atribución. Conserva
  * `located_at` (tiempo del proveedor) y `received_at` (tiempo de Argos) por
  * separado; el estado vivo solo avanza si `located_at` es más reciente.
+ *
+ * `Sobre.agregado_id` se llena con `unidad_id` cuando existe y, si no, con
+ * `motive:<vehicle_id>`: una posición no atribuida conserva su clave de orden.
+ * El payload crudo NO viaja en el evento; se conserva en el almacenamiento de
+ * `procesamiento`.
  *
  * @generated from message ai27.eventos.v1.PosicionNormalizada
  */
@@ -97,18 +107,20 @@ export class PosicionNormalizada extends Message<PosicionNormalizada> {
   receivedAt?: Timestamp;
 
   /**
-   * Rumbo en grados; 0 si el proveedor no lo entrega.
+   * Rumbo en grados; ausente si el proveedor no lo entrega. 0 es un valor real
+   * (norte), no ausencia: proto3 `optional` da presencia al campo.
    *
-   * @generated from field: double rumbo = 12;
+   * @generated from field: optional double rumbo = 12;
    */
-  rumbo = 0;
+  rumbo?: number;
 
   /**
-   * Velocidad tal como la entrega el proveedor; 0 si no la entrega.
+   * Velocidad tal como la entrega el proveedor; ausente si no la entrega. 0 es
+   * un valor real (unidad detenida), no ausencia.
    *
-   * @generated from field: double velocidad = 13;
+   * @generated from field: optional double velocidad = 13;
    */
-  velocidad = 0;
+  velocidad?: number;
 
   /**
    * Estado del vehículo del proveedor; no se traduce a estado del viaje.
@@ -116,13 +128,6 @@ export class PosicionNormalizada extends Message<PosicionNormalizada> {
    * @generated from field: string estado_vehiculo = 14;
    */
   estadoVehiculo = "";
-
-  /**
-   * Payload crudo de la muestra, serializado como JSON.
-   *
-   * @generated from field: string payload = 15;
-   */
-  payload = "";
 
   /**
    * Identidad de la muestra para deduplicar (DEC-159 #4).
@@ -150,10 +155,9 @@ export class PosicionNormalizada extends Message<PosicionNormalizada> {
     { no: 9, name: "lon", kind: "scalar", T: 1 /* ScalarType.DOUBLE */ },
     { no: 10, name: "located_at", kind: "message", T: Timestamp },
     { no: 11, name: "received_at", kind: "message", T: Timestamp },
-    { no: 12, name: "rumbo", kind: "scalar", T: 1 /* ScalarType.DOUBLE */ },
-    { no: 13, name: "velocidad", kind: "scalar", T: 1 /* ScalarType.DOUBLE */ },
+    { no: 12, name: "rumbo", kind: "scalar", T: 1 /* ScalarType.DOUBLE */, opt: true },
+    { no: 13, name: "velocidad", kind: "scalar", T: 1 /* ScalarType.DOUBLE */, opt: true },
     { no: 14, name: "estado_vehiculo", kind: "scalar", T: 9 /* ScalarType.STRING */ },
-    { no: 15, name: "payload", kind: "scalar", T: 9 /* ScalarType.STRING */ },
     { no: 16, name: "dedup_key", kind: "scalar", T: 9 /* ScalarType.STRING */ },
   ]);
 

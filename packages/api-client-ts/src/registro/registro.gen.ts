@@ -327,8 +327,8 @@ export const TIPOS_EVENTO: readonly TipoEvento[] = [
     version: 1,
     productor: "procesamiento",
     consumidoresDurables: ["procesamiento"],
-    agregado: "unidad_id",
-    sensibilidad: Sensibilidad.Amplia,
+    agregado: "unidad_id si existe, si no fuente + vehicle_id",
+    sensibilidad: Sensibilidad.Restringida,
   },
 ];
 

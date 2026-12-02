@@ -311,12 +311,16 @@ tipos:
   # Hecho interno de `procesamiento`: `ingest` normaliza y publica dentro del
   # mismo desplegable `tracking`; `procesamiento` es el único consumidor durable
   # por ahora. No activa `realtime` ni se difunde a clientes (DEC-159 #8, #16).
+  # Superficie RESTRINGIDA: el transporte concreto se define con ADR 2; el
+  # registro solo fija la sensibilidad. NO usa `SobreVivo` (realtime con
+  # destinatarios, ADR 28). Clave de orden compuesta: `unidad_id` cuando existe;
+  # si no, `fuente + vehicle_id`, para que nunca quede vacía.
   - tipo: posicion.normalizada
     version: 1
     productor: procesamiento
     consumidores_durables: [procesamiento]
-    agregado: unidad_id
-    sensibilidad: amplia
+    agregado: unidad_id si existe, si no fuente + vehicle_id
+    sensibilidad: restringida
 
 # Familias DECLARADAS FUERA del tracer. No entran al fanout de ninguna cola,
 # tema ni clave de orden de V1 (ADR 20). Se declaran para que una versión futura
