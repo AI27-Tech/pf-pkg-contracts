@@ -34,28 +34,28 @@ tipos:
   - tipo: viaje.creado
     version: 1
     productor: operacion
-    consumidores_durables: [mensajeria, reportes]
+    consumidores_durables: [mensajeria, reportes, procesamiento]
     agregado: viaje_id
     sensibilidad: amplia
 
   - tipo: viaje.estado_cambiado
     version: 1
     productor: operacion
-    consumidores_durables: [mensajeria, reportes]
+    consumidores_durables: [mensajeria, reportes, procesamiento]
     agregado: viaje_id
     sensibilidad: amplia
 
   - tipo: viaje.asignado
     version: 1
     productor: operacion
-    consumidores_durables: [mensajeria, reportes]
+    consumidores_durables: [mensajeria, reportes, procesamiento]
     agregado: viaje_id
     sensibilidad: amplia
 
   - tipo: viaje.reasignado
     version: 1
     productor: operacion
-    consumidores_durables: [mensajeria, reportes]
+    consumidores_durables: [mensajeria, reportes, procesamiento]
     agregado: viaje_id
     sensibilidad: amplia
 

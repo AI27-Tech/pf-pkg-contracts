@@ -28,10 +28,10 @@ Reglas que este inventario materializa:
 
 | Evento | Versión | Productor | Consumidores durables (V1) | Agregado (clave de orden) | Sensibilidad |
 |---|---|---|---|---|---|
-| `viaje.creado` | 1 | `operacion` | `mensajeria`, `reportes` | `viaje_id` | amplia |
-| `viaje.estado_cambiado` | 1 | `operacion` | `mensajeria`, `reportes` | `viaje_id` | amplia |
-| `viaje.asignado` | 1 | `operacion` | `mensajeria`, `reportes` | `viaje_id` | amplia |
-| `viaje.reasignado` | 1 | `operacion` | `mensajeria`, `reportes` | `viaje_id` | amplia |
+| `viaje.creado` | 1 | `operacion` | `mensajeria`, `reportes`, `procesamiento` | `viaje_id` | amplia |
+| `viaje.estado_cambiado` | 1 | `operacion` | `mensajeria`, `reportes`, `procesamiento` | `viaje_id` | amplia |
+| `viaje.asignado` | 1 | `operacion` | `mensajeria`, `reportes`, `procesamiento` | `viaje_id` | amplia |
+| `viaje.reasignado` | 1 | `operacion` | `mensajeria`, `reportes`, `procesamiento` | `viaje_id` | amplia |
 | `viaje.condicion_abierta` | 1 | `operacion` | `mensajeria`, `reportes` | `viaje_id` | amplia |
 | `viaje.condicion_cerrada` | 1 | `operacion` | `mensajeria`, `reportes` | `viaje_id` | amplia |
 | `viaje.mensajeria_habilitada` | 1 | `operacion` | `mensajeria` | `viaje_id` | amplia |

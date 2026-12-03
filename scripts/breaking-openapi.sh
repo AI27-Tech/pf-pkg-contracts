@@ -33,7 +33,7 @@ VERSION="${VERSION:-$(cat VERSION)}"
 GATE_DIR="$RAIZ/tools/breaking-gate"
 ROMPIMIENTOS_DIR="$RAIZ/rompimientos"
 
-SERVICIOS=(identidad catalogos operacion bff reportes mensajeria realtime)
+SERVICIOS=(identidad catalogos operacion bff reportes mensajeria realtime procesamiento)
 
 # --- Línea base: la última release publicada ANTERIOR a esta versión ----------
 # Se excluye el tag de la propia VERSION. Cuando el job corre sobre el tag de esta

@@ -173,6 +173,16 @@ const (
 	PosicionClienteObjetoUnidad PosicionClienteObjeto = "unidad"
 )
 
+// Defines values for PosicionUnidadFuente.
+const (
+	Motive PosicionUnidadFuente = "motive"
+)
+
+// Defines values for PosicionUnidadObjeto.
+const (
+	PosicionUnidadObjetoUnidad PosicionUnidadObjeto = "unidad"
+)
+
 // Defines values for Rol.
 const (
 	RolAdministrador Rol = "administrador"
@@ -1409,6 +1419,54 @@ type PosicionClienteFrescura string
 
 // PosicionClienteObjeto Objeto rastreado; en este incremento siempre `unidad`.
 type PosicionClienteObjeto string
+
+// PosicionUnidad Última posición de una unidad. Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo del proveedor.
+type PosicionUnidad struct {
+	// EstadoVehiculo Estado del vehículo del proveedor; no es estado del viaje.
+	EstadoVehiculo *string `json:"estado_vehiculo,omitempty"`
+
+	// Fuente Procedencia de la señal; en este incremento siempre `motive`.
+	Fuente PosicionUnidadFuente `json:"fuente"`
+
+	// Lat Latitud en grados decimales (WGS84).
+	Lat float64 `json:"lat"`
+
+	// LocatedAt Instante de la posición reportado por el proveedor.
+	LocatedAt MarcaTiempo `json:"located_at"`
+
+	// Lon Longitud en grados decimales (WGS84).
+	Lon float64 `json:"lon"`
+
+	// Objeto Objeto rastreado; en este incremento siempre `unidad`.
+	Objeto PosicionUnidadObjeto `json:"objeto"`
+
+	// ReceivedAt Instante de recepción en Argos.
+	ReceivedAt MarcaTiempo `json:"received_at"`
+
+	// Rumbo Rumbo en grados; `null` u omitido si el proveedor no lo entrega. `0` es un valor real (norte), no ausencia.
+	Rumbo *float64 `json:"rumbo"`
+
+	// UnidadId Identificador único (UUID). Nunca un correlativo expuesto.
+	UnidadId Id `json:"unidad_id"`
+
+	// Velocidad Velocidad tal como la entrega el proveedor; `null` u omitido si no la entrega. `0` es un valor real (unidad detenida), no ausencia.
+	Velocidad *float64 `json:"velocidad"`
+}
+
+// PosicionUnidadFuente Procedencia de la señal; en este incremento siempre `motive`.
+type PosicionUnidadFuente string
+
+// PosicionUnidadObjeto Objeto rastreado; en este incremento siempre `unidad`.
+type PosicionUnidadObjeto string
+
+// PosicionesViaje defines model for PosicionesViaje.
+type PosicionesViaje struct {
+	// Posiciones Una posición por unidad de la escolta. Vacía si el viaje no está en curso o no hay posiciones.
+	Posiciones []PosicionUnidad `json:"posiciones"`
+
+	// ViajeId Identificador único (UUID). Nunca un correlativo expuesto.
+	ViajeId Id `json:"viaje_id"`
+}
 
 // ReciboEntrada defines model for ReciboEntrada.
 type ReciboEntrada struct {
@@ -2745,6 +2803,9 @@ type ClientInterface interface {
 	ResolverIncidenciaWithBody(ctx context.Context, id Id, iid Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	ResolverIncidencia(ctx context.Context, id Id, iid Id, body ResolverIncidenciaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListarPosicionesViaje request
+	ListarPosicionesViaje(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TransicionarViajeWithBody request with any body
 	TransicionarViajeWithBody(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -4583,6 +4644,18 @@ func (c *Client) ResolverIncidenciaWithBody(ctx context.Context, id Id, iid Id, 
 
 func (c *Client) ResolverIncidencia(ctx context.Context, id Id, iid Id, body ResolverIncidenciaJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewResolverIncidenciaRequest(c.Server, id, iid, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListarPosicionesViaje(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListarPosicionesViajeRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -9423,6 +9496,40 @@ func NewResolverIncidenciaRequestWithBody(server string, id Id, iid Id, contentT
 	return req, nil
 }
 
+// NewListarPosicionesViajeRequest generates requests for ListarPosicionesViaje
+func NewListarPosicionesViajeRequest(server string, id Id) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/viajes/%s/posiciones", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewTransicionarViajeRequest calls the generic TransicionarViaje builder with application/json body
 func NewTransicionarViajeRequest(server string, id Id, body TransicionarViajeJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -9967,6 +10074,9 @@ type ClientWithResponsesInterface interface {
 	ResolverIncidenciaWithBodyWithResponse(ctx context.Context, id Id, iid Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResolverIncidenciaResponse, error)
 
 	ResolverIncidenciaWithResponse(ctx context.Context, id Id, iid Id, body ResolverIncidenciaJSONRequestBody, reqEditors ...RequestEditorFn) (*ResolverIncidenciaResponse, error)
+
+	// ListarPosicionesViajeWithResponse request
+	ListarPosicionesViajeWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*ListarPosicionesViajeResponse, error)
 
 	// TransicionarViajeWithBodyWithResponse request with any body
 	TransicionarViajeWithBodyWithResponse(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TransicionarViajeResponse, error)
@@ -12581,6 +12691,31 @@ func (r ResolverIncidenciaResponse) StatusCode() int {
 	return 0
 }
 
+type ListarPosicionesViajeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *PosicionesViaje
+	JSON401      *NoAutorizado
+	JSON403      *Prohibido
+	JSON404      *NoEncontrado
+}
+
+// Status returns HTTPResponse.Status
+func (r ListarPosicionesViajeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListarPosicionesViajeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type TransicionarViajeResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -13959,6 +14094,15 @@ func (c *ClientWithResponses) ResolverIncidenciaWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseResolverIncidenciaResponse(rsp)
+}
+
+// ListarPosicionesViajeWithResponse request returning *ListarPosicionesViajeResponse
+func (c *ClientWithResponses) ListarPosicionesViajeWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*ListarPosicionesViajeResponse, error) {
+	rsp, err := c.ListarPosicionesViaje(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListarPosicionesViajeResponse(rsp)
 }
 
 // TransicionarViajeWithBodyWithResponse request with arbitrary body returning *TransicionarViajeResponse
@@ -19126,6 +19270,53 @@ func ParseResolverIncidenciaResponse(rsp *http.Response) (*ResolverIncidenciaRes
 			return nil, err
 		}
 		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest NoAutorizado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Prohibido
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NoEncontrado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListarPosicionesViajeResponse parses an HTTP response from a ListarPosicionesViajeWithResponse call
+func ParseListarPosicionesViajeResponse(rsp *http.Response) (*ListarPosicionesViajeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListarPosicionesViajeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PosicionesViaje
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest NoAutorizado
