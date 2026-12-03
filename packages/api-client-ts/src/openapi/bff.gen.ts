@@ -1783,6 +1783,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/parametros/frescura-posicion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Leer el umbral de frescura de la posición GPS (audiencia interna).
+         * @description Reenvía a `catalogos.obtenerUmbralFrescura`. Solo audiencia Interno: el Cliente recibe `403`, y nunca recibe el umbral (solo la `frescura` ya calculada). Leen todos los roles internos. Valor inicial 300 s (5 minutos, DEC-159 #16.12).
+         */
+        get: operations["obtenerUmbralFrescura"];
+        /**
+         * Fijar el umbral de frescura de la posición GPS (audiencia interna).
+         * @description Reenvía a `catalogos.fijarUmbralFrescura`. Solo audiencia Interno. Escriben `administrador` y `coordinador` (DEC-152); el resto de los roles internos y el Cliente reciben `403`.
+         */
+        put: operations["fijarUmbralFrescura"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reportes/viajes": {
         parameters: {
             query?: never;
@@ -2050,8 +2074,15 @@ export interface components {
             incidencias: components["schemas"]["IncidenciaCurada"][];
             /** @description `true` si cancelar este viaje lleva marca de penalización, o ya la lleva por haberse cancelado: el viaje nació de una solicitud pagada (DEC-148 #14). `false` si lo creó Operación (DEC-148 #27). El cliente lo usa para mostrar el aviso del 50% antes de cancelar (DEC-042) y su confirmación después. Argos solo marca; no calcula ni guarda el monto (DEC-148 #6). Ausente se lee como `false`. */
             cancelacion_con_penalizacion?: boolean;
-            /** @description Última posición GPS conocida de la unidad asignada al viaje (DEC-159). Ausente o `null` cuando no hay posición atribuida a la unidad del viaje; una posición no atribuida nunca se expone. La frescura `stale` no la oculta: el cliente la ve etiquetada (DEC-159 #7 y #12). */
+            /**
+             * @deprecated
+             * @description OBSOLETO: se conserva por compatibilidad; usar `posiciones`, que cubre escoltas de varias unidades (DEC-159 #16.12).
+             *
+             *     Última posición GPS conocida de la unidad asignada al viaje (DEC-159). Ausente o `null` cuando no hay posición atribuida a la unidad del viaje; una posición no atribuida nunca se expone. La frescura `stale` no la oculta: el cliente la ve etiquetada (DEC-159 #7 y #12).
+             */
             posicion?: components["schemas"]["PosicionCliente"] | null;
+            /** @description Última posición de cada unidad de la escolta, una por unidad, solo mientras el viaje está en curso (DEC-159 #16.12). Vacía o ausente en otro caso. El cliente las nombra «Escolta {orden}» y nunca recibe número económico, placas ni `unidad_id`. Si el viaje está *En camino* y no hay ninguna posición, el front muestra «Ubicación no disponible por el momento» sin mapa vacío. La `frescura` la calcula el `bff` comparando `located_at` contra el umbral de Catálogos (`obtenerUmbralFrescura`); la etiqueta visible «Sin actualizar · hace N min» es texto del front. Esta forma la usan `seguirViaje` y `transicionarViajeCliente`. */
+            posiciones?: components["schemas"]["PosicionEscoltaCliente"][];
         };
         /** @description Última posición GPS de la unidad asignada al viaje, tal como la expone `bff` al cliente (DEC-159). Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo de Motive, que son internos de `procesamiento`. No recalcula el ETA (DEC-159 #12). */
         PosicionCliente: {
@@ -2090,6 +2121,49 @@ export interface components {
              * @enum {string}
              */
             frescura: "en_vivo" | "stale";
+        };
+        /** @description Última posición de una unidad de la escolta tal como la ve el cliente (DEC-159 #16.12). El cliente la rotula «Escolta {orden}». No trae `unidad_id`, `vehicle_id`, `gps_id`, placas, número económico ni el payload crudo del proveedor. */
+        PosicionEscoltaCliente: {
+            /** @description Posición de la unidad dentro de la escolta, desde 1; el front muestra «Escolta {orden}». */
+            orden: number;
+            /**
+             * Format: double
+             * @description Latitud en grados decimales (WGS84).
+             */
+            lat: number;
+            /**
+             * Format: double
+             * @description Longitud en grados decimales (WGS84).
+             */
+            lon: number;
+            /** @description Instante de la posición reportado por el proveedor GPS. */
+            located_at: components["schemas"]["MarcaTiempo"];
+            /**
+             * Format: double
+             * @description Rumbo en grados; `null` u omitido si el proveedor no lo entrega. `0` es un valor válido (norte), no ausencia.
+             */
+            rumbo?: number | null;
+            /**
+             * Format: double
+             * @description Velocidad tal como la entrega el proveedor; `null` u omitida si no la entrega. `0` es un valor válido (unidad detenida), no ausencia.
+             */
+            velocidad?: number | null;
+            /**
+             * @description Mismo enum que `PosicionCliente.frescura`. `en_vivo` si `located_at` está dentro del umbral de Catálogos; `stale` si lo excede. La posición `stale` se muestra etiquetada, no se oculta.
+             * @enum {string}
+             */
+            frescura: "en_vivo" | "stale";
+        };
+        /** @description Umbral de frescura de la posición GPS (DEC-159 #16.12). Valor inicial 300 s. */
+        UmbralFrescura: {
+            /** @description Segundos desde `located_at` a partir de los cuales la posición es `stale`. Valor inicial 300 (5 minutos). Sin máximo definido. */
+            umbral_segundos: number;
+            /** @description Último cambio del umbral; solo lectura. */
+            readonly actualizado_en: components["schemas"]["MarcaTiempo"];
+        };
+        UmbralFrescuraEntrada: {
+            /** @description Nuevo umbral en segundos. Sin máximo definido. */
+            umbral_segundos: number;
         };
         PosicionesViaje: {
             viaje_id: components["schemas"]["Id"];
@@ -6398,6 +6472,55 @@ export interface operations {
                     "application/json": components["schemas"]["PaginaGps"];
                 };
             };
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
+        };
+    };
+    obtenerUmbralFrescura: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Umbral vigente. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UmbralFrescura"];
+                };
+            };
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
+        };
+    };
+    fijarUmbralFrescura: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UmbralFrescuraEntrada"];
+            };
+        };
+        responses: {
+            /** @description Umbral fijado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UmbralFrescura"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
             401: components["responses"]["NoAutorizado"];
             403: components["responses"]["Prohibido"];
         };

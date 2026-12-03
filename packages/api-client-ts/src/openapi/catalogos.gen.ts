@@ -354,10 +354,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/parametros/frescura-posicion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Leer el umbral de frescura de la posición GPS.
+         * @description Devuelve el umbral vigente: pasado ese tiempo desde `located_at`, la posición se considera `stale`. Si nadie lo ha fijado, devuelve el valor inicial de 300 s (5 minutos, DEC-159 #16.12), que es una propuesta aceptada por el Lead y no un valor medido; se ajusta con la operación. Lo leen las audiencias internas y los servicios (`bff`).
+         */
+        get: operations["obtenerUmbralFrescura"];
+        /**
+         * Fijar el umbral de frescura de la posición GPS.
+         * @description Reemplaza el umbral. Escriben `administrador` y `coordinador` (DEC-152); la guarda de rol la aplica `bff`. Emite `catalogo.actualizado` con `entidad` `parametro` y `entidad_id` `frescura-posicion` en la misma transacción (el evento no cambia: `entidad` es una cadena libre). `bff`, que lee el umbral, no es consumidor durable de ese evento. No se define un máximo.
+         */
+        put: operations["fijarUmbralFrescura"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Umbral de frescura de la posición GPS (DEC-159 #16.12). Valor inicial 300 s. */
+        UmbralFrescura: {
+            /** @description Segundos desde `located_at` a partir de los cuales la posición es `stale`. Valor inicial 300 (5 minutos). Sin máximo definido. */
+            umbral_segundos: number;
+            /** @description Último cambio del umbral; solo lectura. */
+            readonly actualizado_en: components["schemas"]["MarcaTiempo"];
+        };
+        UmbralFrescuraEntrada: {
+            /** @description Nuevo umbral en segundos. Sin máximo definido. */
+            umbral_segundos: number;
+        };
         Cliente: {
             id: components["schemas"]["Id"];
             nombre: string;
@@ -1349,6 +1384,55 @@ export interface operations {
                     "application/json": components["schemas"]["PaginaGps"];
                 };
             };
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
+        };
+    };
+    obtenerUmbralFrescura: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Umbral vigente. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UmbralFrescura"];
+                };
+            };
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
+        };
+    };
+    fijarUmbralFrescura: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UmbralFrescuraEntrada"];
+            };
+        };
+        responses: {
+            /** @description Umbral fijado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UmbralFrescura"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
             401: components["responses"]["NoAutorizado"];
             403: components["responses"]["Prohibido"];
         };

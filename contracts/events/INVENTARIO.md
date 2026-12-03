@@ -79,6 +79,12 @@ Reglas que este inventario materializa:
 - **`catalogo.actualizado`** — Efecto idempotente (invalida caché). Reentregar
   sólo vuelve a invalidar. Desde `tracer.7` también lo consume `mensajeria`
   (caché de cliente para la lectura por lote).
+  Desde `tracer.52` también lo emite el parámetro de umbral de frescura de la
+  posición GPS (`entidad` `parametro`, `entidad_id` `frescura-posicion`, DEC-159
+  #16.12); `entidad` es una cadena libre, así que el evento no cambia. `bff`, que
+  lee el umbral, no es consumidor durable de este evento: si necesita
+  invalidación por evento y no por vencimiento de caché, es un cambio de
+  `registro.tipos.yaml` que queda fuera de esta ola.
 - **`sujeto.creado`, `sujeto.desactivado`, `sujeto.reactivado`, `rol.asignado`,
   `rol.revocado`** (`sujeto.*`/`rol.*` desde `tracer.7`; `creado`/`reactivado`
   agregados después) — Publicados por `identidad` (gobierno E4-T6). `creado` y
