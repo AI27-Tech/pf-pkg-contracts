@@ -40,6 +40,10 @@ tags:
 - name: contratos
 - name: recursos
   description: Vehículos (átomos coche/moto) y custodios — los átomos de AI27 (ADR 31).
+- name: parametros
+  description: >-
+    Parámetros operativos administrables de una sola fila (DEC-159 #16.12):
+    hoy, el umbral de frescura de la posición GPS.
 - name: catalogos-tipo
   description: >-
     Catálogos de tipo de V1 (listas de valores administrables): tipos de
@@ -727,8 +731,89 @@ paths:
         "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
         "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
 
+  # ---------------------------------------------------------------------------
+  # Parámetro operativo: umbral de frescura de la posición GPS (DEC-159 #16.12
+  # y #16.13, corte D, tracer.52). Recurso de una sola fila, sin versionado de
+  # historial. Lo lee `bff` para calcular la frescura que ve el cliente
+  # (comparando contra `located_at`), sin arista nueva `procesamiento ->
+  # catalogos`. `catalogos` no revisa rol: la guarda la aplica el `bff` (escriben
+  # `administrador` y `coordinador`, DEC-152).
+  # ---------------------------------------------------------------------------
+  /api/v1/parametros/frescura-posicion:
+    get:
+      operationId: obtenerUmbralFrescura
+      tags: [parametros]
+      summary: Leer el umbral de frescura de la posición GPS.
+      description: >-
+        Devuelve el umbral vigente: pasado ese tiempo desde `located_at`, la
+        posición se considera `stale`. Si nadie lo ha fijado, devuelve el valor
+        inicial de 300 s (5 minutos, DEC-159 #16.12), que es una propuesta aceptada
+        por el Lead y no un valor medido; se ajusta con la operación. Lo leen
+        las audiencias internas y los servicios (`bff`).
+      responses:
+        "200":
+          description: Umbral vigente.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UmbralFrescura"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+    put:
+      operationId: fijarUmbralFrescura
+      tags: [parametros]
+      summary: Fijar el umbral de frescura de la posición GPS.
+      description: >-
+        Reemplaza el umbral. Escriben `administrador` y `coordinador` (DEC-152);
+        la guarda de rol la aplica `bff`. Emite `catalogo.actualizado` con
+        `entidad` `parametro` y `entidad_id` `frescura-posicion` en la misma
+        transacción (el evento no cambia: `entidad` es una cadena libre). `bff`,
+        que lee el umbral, no es consumidor durable de ese evento. No se define un máximo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UmbralFrescuraEntrada"}
+      responses:
+        "200":
+          description: Umbral fijado.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UmbralFrescura"}
+        "400": {$ref: "_comunes.yaml#/components/responses/SolicitudInvalida"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+
 components:
   schemas:
+    UmbralFrescura:
+      type: object
+      additionalProperties: false
+      required: [umbral_segundos, actualizado_en]
+      description: >-
+        Umbral de frescura de la posición GPS (DEC-159 #16.12). Valor inicial
+        300 s.
+      properties:
+        umbral_segundos:
+          type: integer
+          minimum: 1
+          description: >-
+            Segundos desde `located_at` a partir de los cuales la posición es
+            `stale`. Valor inicial 300 (5 minutos). Sin máximo definido.
+        actualizado_en:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}]
+          readOnly: true
+          description: Último cambio del umbral; solo lectura.
+
+    UmbralFrescuraEntrada:
+      type: object
+      additionalProperties: false
+      required: [umbral_segundos]
+      properties:
+        umbral_segundos:
+          type: integer
+          minimum: 1
+          description: Nuevo umbral en segundos. Sin máximo definido.
+
     Cliente:
       type: object
       additionalProperties: false

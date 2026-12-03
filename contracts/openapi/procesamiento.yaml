@@ -5,7 +5,7 @@
 # Es de servicio a servicio: la consume solo `bff`, que aplica audiencia, rol y
 # alcance antes de reenviar. Ningún frontend la llama directo.
 #
-# ALCANCE DE ESTA OLA (corte C de DEC-159, `tracer.51`): solo la lectura de las
+# ALCANCE (corte C de DEC-159, `tracer.51`; en `tracer.52`, corte D, también audiencia Cliente): solo la lectura de las
 # últimas posiciones de las unidades de la escolta de un viaje.
 #
 # FUERA: la traza histórica, la frescura calculada (DEC-159 #16.9: C muestra hora
@@ -15,7 +15,7 @@
 openapi: 3.0.3
 info:
   title: AI27 — procesamiento
-  version: 0.1.0-tracer.51
+  version: 0.1.0-tracer.52
   description: >-
     Posiciones GPS normalizadas de las unidades de AI27, proyectadas por viaje.
     Superficie interna: `bff` es el único consumidor. No expone `vehicle_id`,
@@ -56,8 +56,16 @@ paths:
 
         No hay campo de frescura: la antigüedad de la posición la calcula el
         consumidor a partir de `located_at` (DEC-159 #16.9). Servicio a
-        servicio: el rol y el alcance los decide `bff`; este servicio no
-        interpreta al sujeto final.
+        servicio: el rol y el alcance los decide `bff`.
+
+
+        Acepta la audiencia Interna y la audiencia Cliente (DEC-159 #16.13).
+        Con audiencia Cliente solo responde si el `cliente_id` del viaje en la
+        proyección de este servicio coincide con el tenant del token; si no
+        coincide, `404`, igual que un viaje inexistente, para no revelar que
+        existe. Con cualquier otra audiencia, `403` (DT-32 punto 3). La respuesta
+        es la misma para ambas audiencias: `bff` la mapea a la forma del cliente
+        (`PosicionEscoltaCliente`) sin `unidad_id` ni datos internos.
       responses:
         "200":
           description: Posiciones de la escolta (posiblemente vacía).
@@ -65,6 +73,7 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/PosicionesViaje"}
         "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
         "404": {$ref: "_comunes.yaml#/components/responses/NoEncontrado"}
 
 components:

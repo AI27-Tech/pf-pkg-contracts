@@ -55,6 +55,10 @@ tags:
 - name: sesion
   description: Sesión propia del llamante (singular).
 - name: viajes
+- name: parametros
+  description: >-
+    Parámetros operativos de una sola fila para el panel (DEC-159 #16.12).
+    Proyección espejo de `catalogos`.
 - name: solicitudes
   description: >-
     Solicitud previa al viaje: cotización, pago y aprobación (V2, ADR 38 y 39,
@@ -3604,6 +3608,55 @@ paths:
         "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
 
   # ===========================================================================
+  # Umbral de frescura de la posición GPS (DEC-159 #16.12, corte D, tracer.52).
+  # Proyección espejo de `catalogos.obtenerUmbralFrescura` y
+  # `catalogos.fijarUmbralFrescura`: mismos `operationId`, ruta y formas. Solo
+  # audiencia Interno. `catalogos` no revisa rol, así que la guarda de rol la
+  # aplica el `bff`: leen todos los roles internos; escriben `administrador` y
+  # `coordinador` (DEC-152).
+  # ===========================================================================
+  /api/v1/parametros/frescura-posicion:
+    get:
+      operationId: obtenerUmbralFrescura
+      tags: [parametros]
+      summary: Leer el umbral de frescura de la posición GPS (audiencia interna).
+      description: >-
+        Reenvía a `catalogos.obtenerUmbralFrescura`. Solo audiencia Interno: el
+        Cliente recibe `403`, y nunca recibe el umbral (solo la `frescura` ya
+        calculada). Leen todos los roles internos. Valor inicial 300 s
+        (5 minutos, DEC-159 #16.12).
+      responses:
+        "200":
+          description: Umbral vigente.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UmbralFrescura"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+    put:
+      operationId: fijarUmbralFrescura
+      tags: [parametros]
+      summary: Fijar el umbral de frescura de la posición GPS (audiencia interna).
+      description: >-
+        Reenvía a `catalogos.fijarUmbralFrescura`. Solo audiencia Interno.
+        Escriben `administrador` y `coordinador` (DEC-152); el resto de los
+        roles internos y el Cliente reciben `403`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UmbralFrescuraEntrada"}
+      responses:
+        "200":
+          description: Umbral fijado.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UmbralFrescura"}
+        "400": {$ref: "_comunes.yaml#/components/responses/SolicitudInvalida"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+
+  # ===========================================================================
   # Dashboard de monitoreo (E6-HU-025 / E6-T2 / E8-T17). Dos reenvíos a
   # `reportes` con las guardas de rol/alcance del `bff`; sin lógica de dominio.
   # `operationId`, schemas y errores idénticos a `reportes`. Autorización (DEC-022
@@ -4157,12 +4210,31 @@ components:
         posicion:
           allOf: [{$ref: "#/components/schemas/PosicionCliente"}]
           nullable: true
+          deprecated: true
           description: >-
+            OBSOLETO: se conserva por compatibilidad; usar `posiciones`, que
+            cubre escoltas de varias unidades (DEC-159 #16.12).
+
+
             Última posición GPS conocida de la unidad asignada al viaje
             (DEC-159). Ausente o `null` cuando no hay posición atribuida a la
             unidad del viaje; una posición no atribuida nunca se expone. La
             frescura `stale` no la oculta: el cliente la ve etiquetada
             (DEC-159 #7 y #12).
+        posiciones:
+          type: array
+          items: {$ref: "#/components/schemas/PosicionEscoltaCliente"}
+          description: >-
+            Última posición de cada unidad de la escolta, una por unidad, solo
+            mientras el viaje está en curso (DEC-159 #16.12). Vacía o ausente en
+            otro caso. El cliente las nombra «Escolta {orden}» y nunca recibe
+            número económico, placas ni `unidad_id`. Si el viaje está
+            *En camino* y no hay ninguna posición, el front muestra «Ubicación
+            no disponible por el momento» sin mapa vacío. La `frescura` la
+            calcula el `bff` comparando `located_at` contra el umbral de
+            Catálogos (`obtenerUmbralFrescura`); la etiqueta visible «Sin
+            actualizar · hace N min» es texto del front. Esta forma la usan
+            `seguirViaje` y `transicionarViajeCliente`.
 
     PosicionCliente:
       type: object
@@ -4215,6 +4287,87 @@ components:
             configurado; `stale` si lo excede (DEC-159 #11). La última posición
             `stale` se muestra etiquetada; no se oculta ni se presenta como en
             vivo (DEC-159 #12).
+
+    PosicionEscoltaCliente:
+      type: object
+      additionalProperties: false
+      required: [orden, lat, lon, located_at, frescura]
+      description: >-
+        Última posición de una unidad de la escolta tal como la ve el cliente
+        (DEC-159 #16.12). El cliente la rotula «Escolta {orden}». No trae
+        `unidad_id`, `vehicle_id`, `gps_id`, placas, número económico ni el
+        payload crudo del proveedor.
+      properties:
+        orden:
+          type: integer
+          minimum: 1
+          description: >-
+            Posición de la unidad dentro de la escolta, desde 1; el front
+            muestra «Escolta {orden}».
+        lat:
+          type: number
+          format: double
+          description: Latitud en grados decimales (WGS84).
+        lon:
+          type: number
+          format: double
+          description: Longitud en grados decimales (WGS84).
+        located_at:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}]
+          description: Instante de la posición reportado por el proveedor GPS.
+        rumbo:
+          type: number
+          format: double
+          nullable: true
+          description: >-
+            Rumbo en grados; `null` u omitido si el proveedor no lo entrega. `0`
+            es un valor válido (norte), no ausencia.
+        velocidad:
+          type: number
+          format: double
+          nullable: true
+          description: >-
+            Velocidad tal como la entrega el proveedor; `null` u omitida si no
+            la entrega. `0` es un valor válido (unidad detenida), no ausencia.
+        frescura:
+          type: string
+          enum: [en_vivo, stale]
+          # Mismo tipo Go que `PosicionCliente.frescura`: sin esto el generador
+          # prefijaría las constantes existentes `EnVivo` y `Stale` (§8).
+          x-go-type: PosicionClienteFrescura
+          description: >-
+            Mismo enum que `PosicionCliente.frescura`. `en_vivo` si `located_at`
+            está dentro del umbral de Catálogos; `stale` si lo excede. La
+            posición `stale` se muestra etiquetada, no se oculta.
+
+    UmbralFrescura:
+      type: object
+      additionalProperties: false
+      required: [umbral_segundos, actualizado_en]
+      description: >-
+        Umbral de frescura de la posición GPS (DEC-159 #16.12). Valor inicial
+        300 s.
+      properties:
+        umbral_segundos:
+          type: integer
+          minimum: 1
+          description: >-
+            Segundos desde `located_at` a partir de los cuales la posición es
+            `stale`. Valor inicial 300 (5 minutos). Sin máximo definido.
+        actualizado_en:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}]
+          readOnly: true
+          description: Último cambio del umbral; solo lectura.
+
+    UmbralFrescuraEntrada:
+      type: object
+      additionalProperties: false
+      required: [umbral_segundos]
+      properties:
+        umbral_segundos:
+          type: integer
+          minimum: 1
+          description: Nuevo umbral en segundos. Sin máximo definido.
 
     PosicionesViaje:
       type: object
