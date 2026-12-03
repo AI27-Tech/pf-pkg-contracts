@@ -58,6 +58,7 @@ PAQUETES=(
   reportes
   mensajeria
   realtime
+  procesamiento
   eventos
   estados
   registro

@@ -1,0 +1,132 @@
+# =============================================================================
+# contracts/openapi/procesamiento.yaml
+# -----------------------------------------------------------------------------
+# Superficie HTTP INTERNA de `procesamiento` (desplegable `tracking`, DEC-159).
+# Es de servicio a servicio: la consume solo `bff`, que aplica audiencia, rol y
+# alcance antes de reenviar. Ningún frontend la llama directo.
+#
+# ALCANCE DE ESTA OLA (corte C de DEC-159, `tracer.51`): solo la lectura de las
+# últimas posiciones de las unidades de la escolta de un viaje.
+#
+# FUERA: la traza histórica, la frescura calculada (DEC-159 #16.9: C muestra hora
+# y antigüedad, sin `Stale`; la antigüedad la calcula el consumidor desde
+# `located_at`), la vista de Reacción y cualquier posición del tracto (RPA).
+# =============================================================================
+openapi: 3.0.3
+info:
+  title: AI27 — procesamiento
+  version: 0.1.0-tracer.51
+  description: >-
+    Posiciones GPS normalizadas de las unidades de AI27, proyectadas por viaje.
+    Superficie interna: `bff` es el único consumidor. No expone `vehicle_id`,
+    `gps_id` ni el payload crudo del proveedor.
+  x-ai27-servicio: procesamiento
+  x-ai27-capa: soporte
+  x-ai27-tracer: false
+
+servers:
+- url: /
+  description: Ruta base montada por el despliegue; los paths incluyen /api/v1.
+
+security:
+- bearerCognito: []
+
+tags:
+- name: posiciones
+  description: Última posición conocida de cada unidad de la escolta de un viaje.
+
+paths:
+  /api/v1/viajes/{id}/posiciones:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema: {$ref: "_comunes.yaml#/components/schemas/Id"}
+    get:
+      operationId: listarPosicionesViaje
+      tags: [posiciones]
+      summary: Listar la última posición de cada unidad de la escolta del viaje.
+      description: >-
+        Devuelve una posición por unidad de la escolta del viaje, la más
+        reciente por `located_at`. La lista va vacía si el viaje no está en curso
+        (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`) o si
+        ninguna unidad tiene posición. `404` solo si el viaje no existe en la
+        proyección de `procesamiento`.
+
+
+        No hay campo de frescura: la antigüedad de la posición la calcula el
+        consumidor a partir de `located_at` (DEC-159 #16.9). Servicio a
+        servicio: el rol y el alcance los decide `bff`; este servicio no
+        interpreta al sujeto final.
+      responses:
+        "200":
+          description: Posiciones de la escolta (posiblemente vacía).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PosicionesViaje"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "404": {$ref: "_comunes.yaml#/components/responses/NoEncontrado"}
+
+components:
+  schemas:
+    PosicionesViaje:
+      type: object
+      additionalProperties: false
+      required: [viaje_id, posiciones]
+      properties:
+        viaje_id: {$ref: "_comunes.yaml#/components/schemas/Id"}
+        posiciones:
+          type: array
+          description: >-
+            Una posición por unidad de la escolta. Vacía si el viaje no está en
+            curso o no hay posiciones.
+          items: {$ref: "#/components/schemas/PosicionUnidad"}
+
+    PosicionUnidad:
+      type: object
+      additionalProperties: false
+      required: [unidad_id, fuente, objeto, lat, lon, located_at, received_at]
+      description: >-
+        Última posición de una unidad. Solo datos de posición: nunca
+        `vehicle_id`, `gps_id` ni el payload crudo del proveedor.
+      properties:
+        unidad_id: {$ref: "_comunes.yaml#/components/schemas/Id"}
+        fuente:
+          type: string
+          enum: [motive]
+          description: Procedencia de la señal; en este incremento siempre `motive`.
+        objeto:
+          type: string
+          enum: [unidad]
+          description: Objeto rastreado; en este incremento siempre `unidad`.
+        lat:
+          type: number
+          format: double
+          description: Latitud en grados decimales (WGS84).
+        lon:
+          type: number
+          format: double
+          description: Longitud en grados decimales (WGS84).
+        located_at:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}]
+          description: Instante de la posición reportado por el proveedor.
+        received_at:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}]
+          description: Instante de recepción en Argos.
+        rumbo:
+          type: number
+          format: double
+          nullable: true
+          description: >-
+            Rumbo en grados; `null` u omitido si el proveedor no lo entrega. `0`
+            es un valor real (norte), no ausencia.
+        velocidad:
+          type: number
+          format: double
+          nullable: true
+          description: >-
+            Velocidad tal como la entrega el proveedor; `null` u omitido si no la
+            entrega. `0` es un valor real (unidad detenida), no ausencia.
+        estado_vehiculo:
+          type: string
+          description: Estado del vehículo del proveedor; no es estado del viaje.
