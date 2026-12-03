@@ -3,6 +3,29 @@
 Registro de cambios del repositorio. El formato y las reglas están definidos en
 `.kiro/steering/changelog.md`. Entradas en español, las más recientes primero.
 
+## 2026-12-03 11:53 [tracer.51] — contrato de posiciones del viaje para el panel interno (DEC-159, corte C)
+
+**Para quién:** `pf-svc-procesamiento` (sirve `listarPosicionesViaje` y consume los eventos de `viaje`), `pf-svc-bff` (único consumidor del contrato interno y expositor de la ruta) y `pf-web-frontend-internal` (mapa de la escolta).
+
+**Resumen:** ola aditiva. `procesamiento` suma una superficie HTTP interna con la última posición de cada unidad de la escolta de un viaje, `bff` la expone a la audiencia Interna con guarda de rol y alcance, y el registro de eventos declara a `procesamiento` como consumidor durable de los eventos de `viaje` que necesita para proyectar la asignación y el estado. No se agregan eventos ni campos de eventos.
+
+**Cambios:**
+- `contracts/events/registro.tipos.yaml` e `INVENTARIO.md`: `procesamiento` entra a `consumidores_durables` de `viaje.creado`, `viaje.asignado`, `viaje.reasignado` y `viaje.estado_cambiado`. Nada más cambia en eventos.
+- `contracts/openapi/procesamiento.yaml` (nuevo, servicio a servicio): `GET /api/v1/viajes/{id}/posiciones` (`listarPosicionesViaje`) responde `PosicionesViaje` (`viaje_id`, `posiciones`). `PosicionUnidad`: `unidad_id`, `fuente` (`motive`), `objeto` (`unidad`), `lat`, `lon`, `located_at`, `received_at`, `rumbo` y `velocidad` opcionales y nulables (0 es un valor real) y `estado_vehiculo` opcional. Una posición por unidad de la escolta; lista vacía si el viaje no está en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO`, `EN_DESCARGA`) o sin posiciones. Errores: `401` y `404` (viaje inexistente en la proyección). Sin campo de frescura (DEC-159 #16.9): la antigüedad la calcula el consumidor desde `located_at`. No expone `vehicle_id`, `gps_id` ni payload.
+- `contracts/openapi/bff.yaml`: `GET /api/v1/viajes/{id}/posiciones` (`listarPosicionesViaje`) con los schemas `PosicionesViaje` y `PosicionUnidad` espejados (convención del repo: cada spec lleva sus schemas). Solo audiencia Interna (el Cliente recibe `403`, como en `obtenerFicha` y `listarGps`); `jefe_operativo` y `administrador` sobre todos los viajes; `monitorista`, `supervisor` y `coordinador` solo sobre viajes de sus clientes (fuera de alcance, `404`); `reaccion`, `cotizacion` y `ejecutivo` reciben `403` (DEC-158; Reacción se habilita después, DEC-159 #16.9).
+- Codegen: `procesamiento` se agrega a `scripts/generar.sh`, `scripts/breaking-openapi.sh`, `scripts/check-tags.sh`, `scripts/contract-tests.sh` y al `lint-openapi` del `Makefile`. Nuevos `packages/api-client-go/procesamiento` y `packages/api-client-ts/src/openapi/procesamiento.gen.ts` (el subpath `./openapi/*` de `exports` ya lo cubre).
+- `VERSION` y `packages/api-client-ts/package.json` a `v0.1.0-tracer.51` / `0.1.0-tracer.51`, tras verificar que `-d`, `-q`, `-m` y los tags no tenían `.51`.
+
+**Compatibilidad:** aditiva. Operación y spec nuevos; `consumidores_durables` ampliado. El spec `procesamiento` no tiene línea base en la release anterior, así que `breaking-openapi` lo omite.
+
+**Aviso al subir el pin del cliente Go (git-workflow §8):** sin renombres de constantes existentes (el diff de `bff.gen.go` solo agrega líneas). Se agregan `Motive` y `PosicionUnidadObjetoUnidad` en `bff`.
+
+**Tags:** esta ola necesita DOS tags al publicarse (git-workflow §9): `v0.1.0-tracer.51` y `packages/api-client-go/v0.1.0-tracer.51`, sobre el mismo commit de `-m`. No se crean en este PR.
+
+**Verificación:** ver el PR. `make contract-tests` queda pendiente: requiere un tag publicado.
+
+**Archivos modificados:** `contracts/events/registro.tipos.yaml`, `contracts/events/INVENTARIO.md`, `contracts/openapi/procesamiento.yaml`, `contracts/openapi/bff.yaml`, `packages/api-client-go/procesamiento/procesamiento.gen.go`, `packages/api-client-go/bff/bff.gen.go`, `packages/api-client-go/registro/registro.gen.go`, `packages/api-client-ts/src/openapi/procesamiento.gen.ts`, `packages/api-client-ts/src/openapi/bff.gen.ts`, `packages/api-client-ts/src/registro/registro.gen.ts`, `packages/api-client-ts/package.json`, `scripts/generar.sh`, `scripts/breaking-openapi.sh`, `scripts/check-tags.sh`, `scripts/contract-tests.sh`, `Makefile`, `VERSION` y `CHANGELOG.md`.
+
 ## 2026-12-02 13:53 [tracer.50] — posición GPS normalizada (DEC-159) y documentación de roles absorbida (DEC-158)
 
 **Para quién:** `pf-svc-procesamiento` (productor y único consumidor durable de `posicion.normalizada`), `pf-svc-bff` y `pf-web-frontend-client` (lectura de la posición en `seguirViaje`), y los consumidores de la documentación de roles de DEC-158 absorbida en esta ola.
