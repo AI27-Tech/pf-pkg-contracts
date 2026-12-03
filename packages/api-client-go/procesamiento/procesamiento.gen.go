@@ -106,6 +106,9 @@ type NoAutorizado = Error
 // NoEncontrado defines model for NoEncontrado.
 type NoEncontrado = Error
 
+// Prohibido defines model for Prohibido.
+type Prohibido = Error
+
 // RequestEditorFn  is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
 
@@ -281,6 +284,7 @@ type ListarPosicionesViajeResponse struct {
 	HTTPResponse *http.Response
 	JSON200      *PosicionesViaje
 	JSON401      *NoAutorizado
+	JSON403      *Prohibido
 	JSON404      *NoEncontrado
 }
 
@@ -336,6 +340,13 @@ func ParseListarPosicionesViajeResponse(rsp *http.Response) (*ListarPosicionesVi
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Prohibido
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NoEncontrado
