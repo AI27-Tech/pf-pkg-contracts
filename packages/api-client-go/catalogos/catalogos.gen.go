@@ -352,6 +352,21 @@ type SlaEntrada struct {
 // TipoCatalogo Cuál de los catálogos de tipo de V1 se consulta o administra. Agregar una lista futura es un valor más de este enum, no una ruta nueva.
 type TipoCatalogo string
 
+// UmbralFrescura Umbral de frescura de la posición GPS (DEC-159 #16.12). Valor inicial 300 s.
+type UmbralFrescura struct {
+	// ActualizadoEn Último cambio del umbral; solo lectura.
+	ActualizadoEn *MarcaTiempo `json:"actualizado_en,omitempty"`
+
+	// UmbralSegundos Segundos desde `located_at` a partir de los cuales la posición es `stale`. Valor inicial 300 (5 minutos). Sin máximo definido.
+	UmbralSegundos int `json:"umbral_segundos"`
+}
+
+// UmbralFrescuraEntrada defines model for UmbralFrescuraEntrada.
+type UmbralFrescuraEntrada struct {
+	// UmbralSegundos Nuevo umbral en segundos. Sin máximo definido.
+	UmbralSegundos int `json:"umbral_segundos"`
+}
+
 // ValorCatalogo Un valor de un catálogo de tipo. Forma común a las cinco listas: código estable, etiqueta legible, estado administrativo y versión. Sin geometría (incluso para `zonas_riesgo`, que en V1 es solo lista de valores).
 type ValorCatalogo struct {
 	// Codigo Código estable del valor (máquina). No se traduce.
@@ -559,6 +574,9 @@ type CrearCustodioJSONRequestBody = CustodioEntrada
 // ActualizarCustodioJSONRequestBody defines body for ActualizarCustodio for application/json ContentType.
 type ActualizarCustodioJSONRequestBody = CustodioCambios
 
+// FijarUmbralFrescuraJSONRequestBody defines body for FijarUmbralFrescura for application/json ContentType.
+type FijarUmbralFrescuraJSONRequestBody = UmbralFrescuraEntrada
+
 // CrearSlaJSONRequestBody defines body for CrearSla for application/json ContentType.
 type CrearSlaJSONRequestBody = SlaEntrada
 
@@ -707,6 +725,14 @@ type ClientInterface interface {
 
 	// ListarGps request
 	ListarGps(ctx context.Context, params *ListarGpsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ObtenerUmbralFrescura request
+	ObtenerUmbralFrescura(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FijarUmbralFrescuraWithBody request with any body
+	FijarUmbralFrescuraWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	FijarUmbralFrescura(ctx context.Context, body FijarUmbralFrescuraJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CrearSlaWithBody request with any body
 	CrearSlaWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1019,6 +1045,42 @@ func (c *Client) AptitudCustodio(ctx context.Context, id Id, params *AptitudCust
 
 func (c *Client) ListarGps(ctx context.Context, params *ListarGpsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListarGpsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ObtenerUmbralFrescura(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewObtenerUmbralFrescuraRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) FijarUmbralFrescuraWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFijarUmbralFrescuraRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) FijarUmbralFrescura(ctx context.Context, body FijarUmbralFrescuraJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFijarUmbralFrescuraRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1975,6 +2037,73 @@ func NewListarGpsRequest(server string, params *ListarGpsParams) (*http.Request,
 	return req, nil
 }
 
+// NewObtenerUmbralFrescuraRequest generates requests for ObtenerUmbralFrescura
+func NewObtenerUmbralFrescuraRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/parametros/frescura-posicion")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewFijarUmbralFrescuraRequest calls the generic FijarUmbralFrescura builder with application/json body
+func NewFijarUmbralFrescuraRequest(server string, body FijarUmbralFrescuraJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewFijarUmbralFrescuraRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewFijarUmbralFrescuraRequestWithBody generates requests for FijarUmbralFrescura with any type of body
+func NewFijarUmbralFrescuraRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/parametros/frescura-posicion")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewCrearSlaRequest calls the generic CrearSla builder with application/json body
 func NewCrearSlaRequest(server string, body CrearSlaJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -2485,6 +2614,14 @@ type ClientWithResponsesInterface interface {
 	// ListarGpsWithResponse request
 	ListarGpsWithResponse(ctx context.Context, params *ListarGpsParams, reqEditors ...RequestEditorFn) (*ListarGpsResponse, error)
 
+	// ObtenerUmbralFrescuraWithResponse request
+	ObtenerUmbralFrescuraWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ObtenerUmbralFrescuraResponse, error)
+
+	// FijarUmbralFrescuraWithBodyWithResponse request with any body
+	FijarUmbralFrescuraWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FijarUmbralFrescuraResponse, error)
+
+	FijarUmbralFrescuraWithResponse(ctx context.Context, body FijarUmbralFrescuraJSONRequestBody, reqEditors ...RequestEditorFn) (*FijarUmbralFrescuraResponse, error)
+
 	// CrearSlaWithBodyWithResponse request with any body
 	CrearSlaWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CrearSlaResponse, error)
 
@@ -2923,6 +3060,55 @@ func (r ListarGpsResponse) StatusCode() int {
 	return 0
 }
 
+type ObtenerUmbralFrescuraResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *UmbralFrescura
+	JSON401      *NoAutorizado
+	JSON403      *Prohibido
+}
+
+// Status returns HTTPResponse.Status
+func (r ObtenerUmbralFrescuraResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ObtenerUmbralFrescuraResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type FijarUmbralFrescuraResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *UmbralFrescura
+	JSON400      *SolicitudInvalida
+	JSON401      *NoAutorizado
+	JSON403      *Prohibido
+}
+
+// Status returns HTTPResponse.Status
+func (r FijarUmbralFrescuraResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FijarUmbralFrescuraResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type CrearSlaResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -3330,6 +3516,32 @@ func (c *ClientWithResponses) ListarGpsWithResponse(ctx context.Context, params 
 		return nil, err
 	}
 	return ParseListarGpsResponse(rsp)
+}
+
+// ObtenerUmbralFrescuraWithResponse request returning *ObtenerUmbralFrescuraResponse
+func (c *ClientWithResponses) ObtenerUmbralFrescuraWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ObtenerUmbralFrescuraResponse, error) {
+	rsp, err := c.ObtenerUmbralFrescura(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseObtenerUmbralFrescuraResponse(rsp)
+}
+
+// FijarUmbralFrescuraWithBodyWithResponse request with arbitrary body returning *FijarUmbralFrescuraResponse
+func (c *ClientWithResponses) FijarUmbralFrescuraWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FijarUmbralFrescuraResponse, error) {
+	rsp, err := c.FijarUmbralFrescuraWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFijarUmbralFrescuraResponse(rsp)
+}
+
+func (c *ClientWithResponses) FijarUmbralFrescuraWithResponse(ctx context.Context, body FijarUmbralFrescuraJSONRequestBody, reqEditors ...RequestEditorFn) (*FijarUmbralFrescuraResponse, error) {
+	rsp, err := c.FijarUmbralFrescura(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFijarUmbralFrescuraResponse(rsp)
 }
 
 // CrearSlaWithBodyWithResponse request with arbitrary body returning *CrearSlaResponse
@@ -4203,6 +4415,93 @@ func ParseListarGpsResponse(rsp *http.Response) (*ListarGpsResponse, error) {
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest NoAutorizado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Prohibido
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseObtenerUmbralFrescuraResponse parses an HTTP response from a ObtenerUmbralFrescuraWithResponse call
+func ParseObtenerUmbralFrescuraResponse(rsp *http.Response) (*ObtenerUmbralFrescuraResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ObtenerUmbralFrescuraResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UmbralFrescura
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest NoAutorizado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Prohibido
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFijarUmbralFrescuraResponse parses an HTTP response from a FijarUmbralFrescuraWithResponse call
+func ParseFijarUmbralFrescuraResponse(rsp *http.Response) (*FijarUmbralFrescuraResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FijarUmbralFrescuraResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UmbralFrescura
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SolicitudInvalida
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest NoAutorizado

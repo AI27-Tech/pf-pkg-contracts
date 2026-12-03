@@ -17,7 +17,9 @@ export interface paths {
          * Listar la última posición de cada unidad de la escolta del viaje.
          * @description Devuelve una posición por unidad de la escolta del viaje, la más reciente por `located_at`. La lista va vacía si el viaje no está en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`) o si ninguna unidad tiene posición. `404` solo si el viaje no existe en la proyección de `procesamiento`.
          *
-         *     No hay campo de frescura: la antigüedad de la posición la calcula el consumidor a partir de `located_at` (DEC-159 #16.9). Servicio a servicio: el rol y el alcance los decide `bff`; este servicio no interpreta al sujeto final.
+         *     No hay campo de frescura: la antigüedad de la posición la calcula el consumidor a partir de `located_at` (DEC-159 #16.9). Servicio a servicio: el rol y el alcance los decide `bff`.
+         *
+         *     Acepta la audiencia Interna y la audiencia Cliente (DEC-159 #16.13). Con audiencia Cliente solo responde si el `cliente_id` del viaje en la proyección de este servicio coincide con el tenant del token; si no coincide, `404`, igual que un viaje inexistente, para no revelar que existe. Con cualquier otra audiencia, `403` (DT-32 punto 3). La respuesta es la misma para ambas audiencias: `bff` la mapea a la forma del cliente (`PosicionEscoltaCliente`) sin `unidad_id` ni datos internos.
          */
         get: operations["listarPosicionesViaje"];
         put?: never;
@@ -112,6 +114,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description Autenticado pero fuera de alcance/rol para la acción o el recurso. */
+        Prohibido: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description El recurso no existe o no es visible dentro del alcance del llamante. */
         NoEncontrado: {
             headers: {
@@ -150,6 +161,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
             404: components["responses"]["NoEncontrado"];
         };
     };

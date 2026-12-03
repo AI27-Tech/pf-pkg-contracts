@@ -3,6 +3,30 @@
 Registro de cambios del repositorio. El formato y las reglas están definidos en
 `.kiro/steering/changelog.md`. Entradas en español, las más recientes primero.
 
+## 2026-12-03 15:55 [tracer.52] — seguimiento del cliente con escolta de varias unidades y umbral de frescura (DEC-159, corte D)
+
+**Para quién:** `pf-svc-bff` (arma `posiciones` y calcula la frescura), `pf-svc-catalogos` (dueño del umbral), `pf-svc-procesamiento` (acepta audiencia Cliente en `listarPosicionesViaje`), `pf-web-frontend-client` (mapa de la escolta) y `pf-web-frontend-internal` (pantalla del umbral).
+
+**Resumen:** ola aditiva del corte D de DEC-159 (#16.12 y #16.13). `ViajeSeguimiento` gana `posiciones` (una por unidad de la escolta, sin identificadores internos) y marca `posicion` como obsoleta. Catálogos suma el umbral de frescura como parámetro operativo y `bff` lo espeja para el panel. `procesamiento` documenta que acepta la audiencia Cliente con guarda por tenant. No cambia ningún evento.
+
+**Cambios:**
+- `contracts/openapi/bff.yaml`, `ViajeSeguimiento` (la usan `seguirViaje` y `transicionarViajeCliente`): `posiciones` OPCIONAL, lista de `PosicionEscoltaCliente` (`orden` >= 1, `lat`, `lon`, `located_at`, `rumbo` y `velocidad` opcionales y nulables, 0 es un valor real, `frescura`). Sin `unidad_id`, `vehicle_id`, `gps_id`, placas, número económico ni payload. Vacía o ausente si el viaje no está en curso. `posicion` queda `deprecated: true` (se conserva por compatibilidad). Documenta que `bff` calcula la frescura con el umbral de Catálogos comparando contra `located_at`, que la etiqueta «Sin actualizar · hace N min» es texto del front y que sin posiciones en un viaje *En camino* el front muestra «Ubicación no disponible por el momento».
+- `contracts/openapi/catalogos.yaml`: `GET` y `PUT /api/v1/parametros/frescura-posicion` (`obtenerUmbralFrescura`, `fijarUmbralFrescura`). `UmbralFrescura` (`umbral_segundos` entero >= 1, sin máximo; `actualizado_en` solo lectura) y `UmbralFrescuraEntrada`. Valor inicial documentado: 300 s (5 min), propuesta aceptada por el Lead, no un valor medido. Errores `400`, `401` y `403`.
+- `contracts/openapi/bff.yaml`: espejo de esas dos operaciones para el panel, solo audiencia Interno. Leen todos los roles internos; escriben `administrador` y `coordinador` (DEC-152); el resto, `403`. El Cliente nunca recibe el umbral.
+- `contracts/openapi/procesamiento.yaml`, `listarPosicionesViaje`: acepta audiencia Interna y Cliente. Con Cliente solo responde si el `cliente_id` del viaje en la proyección coincide con el tenant del token; si no, `404` para no revelar su existencia. Declara `403` para otra audiencia (DT-32 punto 3). La respuesta es la misma; `bff` la mapea a la forma del cliente. `bff.listarPosicionesViaje` (panel) no cambia.
+- `contracts/events/INVENTARIO.md`: nota de que `catalogo.actualizado` también lo emite el parámetro (`entidad` `parametro`, `entidad_id` `frescura-posicion`). El evento y el registro no cambian. `bff` no es consumidor durable de `catalogo.actualizado`; si se quiere invalidar su caché por evento y no por vencimiento, es un cambio de registro aparte.
+- `VERSION` y `packages/api-client-ts/package.json` a `v0.1.0-tracer.52` / `0.1.0-tracer.52`, tras verificar que `-d`, `-q`, `-m` y los tags no tenían `.52`. Regenerados Go y TS con `make generate`.
+
+**Compatibilidad:** aditiva. Propiedad opcional nueva, operaciones y schemas nuevos, `403` declarado en una operación de servicio a servicio. `posicion` sigue presente.
+
+**Aviso al subir el pin del cliente Go (git-workflow §8):** sin renombres de constantes existentes. `PosicionEscoltaCliente.frescura` declara `x-go-type: PosicionClienteFrescura`, así que reutiliza el tipo y las constantes `EnVivo` y `Stale` de tracer.50 (un segundo enum con los mismos valores las habría prefijado, y extraer un componente compartido habría renombrado el tipo). Tipos nuevos en `bff`: `PosicionEscoltaCliente`, `UmbralFrescura`, `UmbralFrescuraEntrada`; en `catalogos`: `UmbralFrescura`, `UmbralFrescuraEntrada`. Sin constantes de enum nuevas. En Go, el comentario de `ViajeSeguimiento.Posicion` pasa a llevar «Deprecated:».
+
+**Tags:** esta ola necesita DOS tags al publicarse (git-workflow §9): `v0.1.0-tracer.52` y `packages/api-client-go/v0.1.0-tracer.52`, sobre el mismo commit de `-m`. No se crean en este PR.
+
+**Verificación:** ver el PR. `make contract-tests` queda pendiente: requiere un tag publicado.
+
+**Archivos modificados:** `contracts/openapi/bff.yaml`, `contracts/openapi/catalogos.yaml`, `contracts/openapi/procesamiento.yaml`, `contracts/events/INVENTARIO.md`, `packages/api-client-go/bff/bff.gen.go`, `packages/api-client-go/catalogos/catalogos.gen.go`, `packages/api-client-go/procesamiento/procesamiento.gen.go`, `packages/api-client-ts/src/openapi/bff.gen.ts`, `packages/api-client-ts/src/openapi/catalogos.gen.ts`, `packages/api-client-ts/src/openapi/procesamiento.gen.ts`, `packages/api-client-ts/package.json`, `VERSION` y `CHANGELOG.md`.
+
 ## 2026-12-03 11:53 [tracer.51] — contrato de posiciones del viaje para el panel interno (DEC-159, corte C)
 
 **Para quién:** `pf-svc-procesamiento` (sirve `listarPosicionesViaje` y consume los eventos de `viaje`), `pf-svc-bff` (único consumidor del contrato interno y expositor de la ruta) y `pf-web-frontend-internal` (mapa de la escolta).
