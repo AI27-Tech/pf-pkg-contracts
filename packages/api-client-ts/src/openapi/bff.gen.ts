@@ -158,6 +158,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/viajes/{id}/posiciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Listar la última posición de cada unidad de la escolta (audiencia interna).
+         * @description Reenvía a `procesamiento.listarPosicionesViaje`. Solo audiencia Interno: el Cliente recibe `403` en el `bff`, igual que en `obtenerFicha` y `listarGps`. `jefe_operativo` y `administrador` leen las posiciones de todos los viajes; `monitorista`, `supervisor` y `coordinador`, solo las de los viajes de sus clientes (un viaje fuera de alcance responde `404`); `reaccion`, `cotizacion` y `ejecutivo` reciben `403` (DEC-158; la vista de Reacción se habilita después, DEC-159 #16.9).
+         *
+         *     La lista trae una posición por unidad de la escolta y va vacía si el viaje no está en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`) o si no hay posiciones. No expone `vehicle_id`, `gps_id` ni el payload crudo del proveedor. Sin campo de frescura: la antigüedad la calcula el consumidor desde `located_at` (DEC-159 #16.9).
+         */
+        get: operations["listarPosicionesViaje"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/viajes/{id}/ficha": {
         parameters: {
             query?: never;
@@ -2067,6 +2091,51 @@ export interface components {
              */
             frescura: "en_vivo" | "stale";
         };
+        PosicionesViaje: {
+            viaje_id: components["schemas"]["Id"];
+            /** @description Una posición por unidad de la escolta. Vacía si el viaje no está en curso o no hay posiciones. */
+            posiciones: components["schemas"]["PosicionUnidad"][];
+        };
+        /** @description Última posición de una unidad. Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo del proveedor. */
+        PosicionUnidad: {
+            unidad_id: components["schemas"]["Id"];
+            /**
+             * @description Procedencia de la señal; en este incremento siempre `motive`.
+             * @enum {string}
+             */
+            fuente: "motive";
+            /**
+             * @description Objeto rastreado; en este incremento siempre `unidad`.
+             * @enum {string}
+             */
+            objeto: "unidad";
+            /**
+             * Format: double
+             * @description Latitud en grados decimales (WGS84).
+             */
+            lat: number;
+            /**
+             * Format: double
+             * @description Longitud en grados decimales (WGS84).
+             */
+            lon: number;
+            /** @description Instante de la posición reportado por el proveedor. */
+            located_at: components["schemas"]["MarcaTiempo"];
+            /** @description Instante de recepción en Argos. */
+            received_at: components["schemas"]["MarcaTiempo"];
+            /**
+             * Format: double
+             * @description Rumbo en grados; `null` u omitido si el proveedor no lo entrega. `0` es un valor real (norte), no ausencia.
+             */
+            rumbo?: number | null;
+            /**
+             * Format: double
+             * @description Velocidad tal como la entrega el proveedor; `null` u omitido si no la entrega. `0` es un valor real (unidad detenida), no ausencia.
+             */
+            velocidad?: number | null;
+            /** @description Estado del vehículo del proveedor; no es estado del viaje. */
+            estado_vehiculo?: string;
+        };
         /** @description Expediente de exportación de un viaje. Lo compone `bff` leyendo de `operacion`. No contiene cuenta espejo ni `clave_amago` (no existen en el modelo V1, DEC-009/DEC-039). */
         DescargaViaje: {
             viaje_id: components["schemas"]["Id"];
@@ -3469,6 +3538,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ViajeDetalle"];
+                };
+            };
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    listarPosicionesViaje: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Posiciones de la escolta (posiblemente vacía). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PosicionesViaje"];
                 };
             };
             401: components["responses"]["NoAutorizado"];
