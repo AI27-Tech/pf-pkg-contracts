@@ -55,6 +55,12 @@ tags:
 - name: sesion
   description: Sesión propia del llamante (singular).
 - name: viajes
+- name: enlaces-motive
+  description: >-
+    Enlace de los vehículos de Motive con los vehículos del catálogo para el
+    panel (DEC-163, E5-HU-039). Proyección espejo de `catalogos` y de
+    `procesamiento`; solo audiencia Interno y solo `administrador`,
+    `coordinador` y `jefe_operativo`.
 - name: parametros
   description: >-
     Parámetros operativos de una sola fila para el panel (DEC-159 #16.12).
@@ -2688,6 +2694,213 @@ paths:
         "404": {$ref: "_comunes.yaml#/components/responses/NoEncontrado"}
         "409": {$ref: "_comunes.yaml#/components/responses/Conflicto"}
 
+  # ===========================================================================
+  # Enlace de vehículos de Motive (E2-T12, DEC-163, E5-HU-039). Reenvíos a
+  # `catalogos` (el enlace) y a `procesamiento` (los vehículos vistos sin
+  # enlazar), con la guarda de rol del `bff`. La sugerencia por número económico
+  # la calcula el `bff`: compara `number` de Motive con `economico` de
+  # `catalogos.vehiculo` y NO activa nada; confirmarla es `crearEnlaceMotive`.
+  # ===========================================================================
+  /api/v1/vehiculos/{id}/enlace-motive:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      description: Identificador del vehículo del catálogo.
+      schema: {$ref: "_comunes.yaml#/components/schemas/Id"}
+    get:
+      operationId: obtenerEnlaceMotiveVehiculo
+      tags: [enlaces-motive]
+      summary: Enlace vigente del vehículo con su historia de vigencias (audiencia interna).
+      description: >-
+        Reenvía a `catalogos.obtenerEnlaceMotiveVehiculo`. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`,
+        `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles
+        internos y el Cliente reciben `403` antes de consultar el recurso, así
+        que un rol sin permiso no distingue si existe. La lectura por otros
+        roles internos es un pendiente de DEC-163: hasta que se decida,
+        queda restringida a esos tres.
+      responses:
+        "200":
+          description: Enlace vigente (null si no hay) e historia.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EnlaceMotiveVehiculo"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+        "404": {$ref: "_comunes.yaml#/components/responses/NoEncontrado"}
+    post:
+      operationId: crearEnlaceMotive
+      tags: [enlaces-motive]
+      summary: Enlazar un vehículo de Motive con el vehículo, o confirmar la sugerencia (audiencia interna).
+      description: >-
+        Reenvía a `catalogos.crearEnlaceMotive`. Es la acción de confirmar una
+        sugerencia y también la de elegir el vehículo a mano. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`,
+        `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles
+        internos y el Cliente reciben `403` antes de consultar el recurso, así
+        que un rol sin permiso no distingue si existe. La lectura por otros
+        roles internos es un pendiente de DEC-163: hasta que se decida,
+        queda restringida a esos tres.
+
+
+        `400` si `vehicle_id` va vacío; `vehicle_id` no admite espacios en
+        blanco. Precedencia de errores: `404` si el vehículo no existe; luego
+        `409` si está `inactiva` (dado de baja; al reactivarlo hay que crear el
+        enlace de nuevo); luego las reglas del enlace, que responden `409`: ya
+        tiene enlace vigente o ese vehículo de Motive ya está enlazado a otro.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EnlaceMotiveEntrada"}
+      responses:
+        "201":
+          description: Enlace creado.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EnlaceMotive"}
+        "400": {$ref: "_comunes.yaml#/components/responses/SolicitudInvalida"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+        "404": {$ref: "_comunes.yaml#/components/responses/NoEncontrado"}
+        "409": {$ref: "_comunes.yaml#/components/responses/Conflicto"}
+    put:
+      operationId: cambiarEnlaceMotive
+      tags: [enlaces-motive]
+      summary: Cambiar el vehículo de Motive enlazado (audiencia interna).
+      description: >-
+        Reenvía a `catalogos.cambiarEnlaceMotive`. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`,
+        `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles
+        internos y el Cliente reciben `403` antes de consultar el recurso, así
+        que un rol sin permiso no distingue si existe. La lectura por otros
+        roles internos es un pendiente de DEC-163: hasta que se decida,
+        queda restringida a esos tres.
+
+
+        El `vigente_hasta` del enlace cerrado es IGUAL al `vigente_desde` del
+        enlace nuevo: sin hueco ni traslape.
+
+
+        `400` si `vehicle_id` va vacío. Precedencia de errores: `404` si el
+        vehículo no existe; luego `409` si está `inactiva`; luego las reglas del
+        enlace: `404` si no tiene enlace vigente y `409` si el vehículo de
+        Motive nuevo ya está enlazado a otro vehículo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EnlaceMotiveEntrada"}
+      responses:
+        "200":
+          description: Enlace vigente tras el cambio.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EnlaceMotive"}
+        "400": {$ref: "_comunes.yaml#/components/responses/SolicitudInvalida"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+        "404": {$ref: "_comunes.yaml#/components/responses/NoEncontrado"}
+        "409": {$ref: "_comunes.yaml#/components/responses/Conflicto"}
+    delete:
+      operationId: quitarEnlaceMotive
+      tags: [enlaces-motive]
+      summary: Quitar el enlace del vehículo (audiencia interna).
+      description: >-
+        Reenvía a `catalogos.quitarEnlaceMotive`. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`,
+        `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles
+        internos y el Cliente reciben `403` antes de consultar el recurso, así
+        que un rol sin permiso no distingue si existe. La lectura por otros
+        roles internos es un pendiente de DEC-163: hasta que se decida,
+        queda restringida a esos tres.
+        `404` si el vehículo no existe o no tiene enlace vigente. Reactivar un
+        vehículo dado de baja no restituye el enlace que la baja cerró.
+      responses:
+        "204": {description: Enlace cerrado.}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+        "404": {$ref: "_comunes.yaml#/components/responses/NoEncontrado"}
+
+  /api/v1/enlaces-motive:
+    get:
+      operationId: listarEnlacesMotive
+      tags: [enlaces-motive]
+      summary: Listar los enlaces de vehículos de Motive (audiencia interna).
+      description: >-
+        Reenvía a `catalogos.listarEnlacesMotive`: paginada por cursor, solo las
+        vigencias abiertas por defecto (`solo_vigentes=false` incluye las
+        cerradas). Solo audiencia Interno; leen `administrador`, `coordinador` y
+        `jefe_operativo` (DEC-163 #3), y el resto de los roles internos y el
+        Cliente reciben `403`.
+
+        El orden es estable por `enlace_id` ascendente y el cursor es por
+        `enlace_id`. El cursor solo vale con el mismo valor de `solo_vigentes`
+        con que se obtuvo: no se debe cambiar entre páginas. Con
+        `solo_vigentes=true`, una vigencia que se cierra entre páginas sale del
+        recorrido.
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema: {$ref: "_comunes.yaml#/components/schemas/Cursor"}
+      - name: solo_vigentes
+        in: query
+        required: false
+        description: Si es `true` (por defecto), solo las vigencias abiertas.
+        schema: {type: boolean, default: true}
+      responses:
+        "200":
+          description: Página de enlaces.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PaginaEnlacesMotive"}
+        "400": {$ref: "_comunes.yaml#/components/responses/SolicitudInvalida"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+
+  /api/v1/vehiculos-motive/sin-enlazar:
+    get:
+      operationId: listarVehiculosMotiveSinEnlazar
+      tags: [enlaces-motive]
+      summary: Listar los vehículos de Motive sin enlazar, con sugerencias por económico (audiencia interna).
+      description: >-
+        Reenvía a `procesamiento.listarVehiculosMotiveSinEnlazar` y agrega a
+        cada elemento `sugerencias`: los vehículos del catálogo cuyo `economico`
+        coincide con el `number` de Motive (DEC-163 #5). Es un arreglo porque el
+        económico puede repetirse en el catálogo: no se pierde ninguna
+        coincidencia y la persona decide. Vacío si no hay coincidencia o el
+        elemento no trae `number`; entonces elige el vehículo a mano. Solo se
+        sugieren vehículos `activa` y sin enlace vigente, porque confirmar sobre
+        otro respondería `409`; para saberlo `bff` usa `listarVehiculos` y
+        `listarEnlacesMotive`, sin consultar vehículo por vehículo. No se
+        compara VIN (DEC-163 #6). La regla de comparación la define `bff`, no
+        este contrato: por defecto, sin distinguir mayúsculas y sin espacios en
+        los extremos, y puede cambiar sin versionar el contrato. El «sin
+        enlazar» lo calcula `procesamiento` con su copia del enlace vigente, no
+        `bff`; el orden es por `vehicle_id` ascendente y el cursor es por
+        `vehicle_id`. `sugerencias` siempre es un arreglo: el servicio devuelve
+        `[]` y nunca `null`.
+
+
+        Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`,
+        `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles
+        internos y el Cliente reciben `403` antes de consultar el recurso, así
+        que un rol sin permiso no distingue si existe. La lectura por otros
+        roles internos es un pendiente de DEC-163: hasta que se decida,
+        queda restringida a esos tres.
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema: {$ref: "_comunes.yaml#/components/schemas/Cursor"}
+      responses:
+        "200":
+          description: Página de vehículos de Motive sin enlazar.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PaginaVehiculosMotiveSinEnlazar"}
+        "400": {$ref: "_comunes.yaml#/components/responses/SolicitudInvalida"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+
   /api/v1/custodios:
     get:
       operationId: listarCustodios
@@ -5006,6 +5219,147 @@ components:
         estado:
           type: string
           enum: [activa, inactiva]
+
+    EnlaceMotive:
+      type: object
+      additionalProperties: false
+      required: [id, fuente, vehicle_id, vehiculo_id, vigente_desde, vigente_hasta, causa_cierre]
+      description: >-
+        Una vigencia del enlace entre un vehículo de Motive y un vehículo del
+        catálogo (DEC-163 #13 y #14). No lleva la unidad: sale del roster
+        (DEC-163 #2). Es dato de configuración, no de posición.
+      properties:
+        id:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/Id"}]
+          description: Identificador de la vigencia (es el `enlace_id` del evento).
+        fuente:
+          type: string
+          description: Procedencia del vehículo externo; hoy siempre `motive`.
+        vehicle_id:
+          type: string
+          minLength: 1
+          description: Identificador del vehículo en Motive.
+        vehiculo_id:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/Id"}]
+          description: Vehículo del catálogo (`catalogos.vehiculo`) al que se enlaza.
+        vigente_desde: {$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}
+        vigente_hasta:
+          type: string
+          format: date-time
+          nullable: true
+          description: Fin de la vigencia, o null si es la vigente. Mismo formato que `MarcaTiempo`.
+        causa_cierre:
+          type: string
+          nullable: true
+          description: >-
+            Por qué se cerró: `cambio`, `quitado` o `baja_vehiculo` (los mismos
+            valores de `causa` del evento `enlace_motive.cambiado`). null
+            mientras la vigencia está abierta, igual que `vigente_hasta`. La
+            vigencia es el intervalo semiabierto [`vigente_desde`,
+            `vigente_hasta`).
+
+    PaginaEnlacesMotive:
+      type: object
+      additionalProperties: false
+      required: [items, cursor_siguiente]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/EnlaceMotive"}
+        cursor_siguiente:
+          type: string
+          nullable: true
+          description: Opcional; mismo formato que `Cursor`. null si no hay más.
+
+    EnlaceMotiveEntrada:
+      type: object
+      additionalProperties: false
+      required: [vehicle_id]
+      description: Cuerpo de crear o cambiar el enlace. El vehículo del catálogo va en la ruta.
+      properties:
+        vehicle_id:
+          type: string
+          minLength: 1
+          pattern: '^\S+$'
+          description: >-
+            Identificador del vehículo en Motive. Sin espacios en blanco; vacío
+            o con espacios responde `400`. El servidor además rechaza los
+            espacios Unicode (p. ej. NBSP): el `\S` de Go (RE2) y el de JS
+            difieren, así que un valor puede pasar el `pattern` en el cliente y
+            aun así responder `400`.
+
+    EnlaceMotiveVehiculo:
+      type: object
+      additionalProperties: false
+      required: [vehiculo_id, vigente, historia]
+      properties:
+        vehiculo_id: {$ref: "_comunes.yaml#/components/schemas/Id"}
+        vigente:
+          allOf: [{$ref: "#/components/schemas/EnlaceMotive"}]
+          nullable: true
+          description: Vigencia abierta, o null si el vehículo está sin enlazar.
+        historia:
+          type: array
+          description: Vigencias cerradas, de la más reciente a la más antigua. Sin paginar.
+          items: {$ref: "#/components/schemas/EnlaceMotive"}
+
+    SugerenciaEnlaceMotive:
+      type: object
+      additionalProperties: false
+      required: [vehiculo_id, economico]
+      description: >-
+        Vehículo del catálogo que coincide por número económico. Es una
+        propuesta: no enlaza nada hasta que una persona la confirma.
+      properties:
+        vehiculo_id: {$ref: "_comunes.yaml#/components/schemas/Id"}
+        economico:
+          type: string
+          description: Número económico del vehículo del catálogo.
+
+    VehiculoMotiveSinEnlazar:
+      type: object
+      additionalProperties: false
+      required: [fuente, vehicle_id, primera_muestra_en, ultima_muestra_en, sugerencias]
+      description: >-
+        Vehículo de Motive visto por `tracking` sin enlace vigente, con sus
+        sugerencias por número económico. Solo audiencia Interno.
+      properties:
+        fuente:
+          type: string
+          description: Procedencia de la señal; hoy siempre `motive`.
+        vehicle_id:
+          type: string
+          description: Identificador del vehículo en Motive.
+        number:
+          type: string
+          nullable: true
+          description: Número económico que reporta Motive; null si no lo trae.
+        vin:
+          type: string
+          nullable: true
+          description: VIN que reporta Motive; null si no lo trae.
+        primera_muestra_en: {$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}
+        ultima_muestra_en: {$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}
+        sugerencias:
+          type: array
+          description: >-
+            Vehículos del catálogo (activos y sin enlace vigente) cuyo
+            `economico` coincide con `number`. Vacío (`[]`, nunca `null`) si no
+            hay. Con más de uno, el panel decide.
+          items: {$ref: "#/components/schemas/SugerenciaEnlaceMotive"}
+
+    PaginaVehiculosMotiveSinEnlazar:
+      type: object
+      additionalProperties: false
+      required: [items, cursor_siguiente]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/VehiculoMotiveSinEnlazar"}
+        cursor_siguiente:
+          type: string
+          nullable: true
+          description: Opcional; mismo formato que `Cursor`. null si no hay más.
 
     PaginaVehiculos:
       type: object

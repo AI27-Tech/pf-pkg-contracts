@@ -30,10 +30,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vehiculos-motive/sin-enlazar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar los vehículos de Motive vistos que no tienen enlace vigente.
+         * @description Devuelve cada `vehicle_id` de Motive del que `tracking` recibió al menos una muestra y que no tiene un enlace vigente con un vehículo del catálogo, con su número económico (`number`), su `vin` si Motive lo trae y la primera y la última muestra recibidas. Lo calcula `procesamiento` con su propia copia del enlace vigente (armada con `enlace_motive.cambiado`); `bff` no lo deduce consultando `catalogos`. Paginada por cursor, con orden estable por `vehicle_id` ascendente y cursor por `vehicle_id`; `ultima_muestra_en` es solo un dato y no ordena.
+         *
+         *     Solo audiencia Interna: cualquier otra audiencia recibe `403`. Servicio a servicio, `bff` es el único consumidor y decide el rol; en `bff` la leen `administrador`, `coordinador` y `jefe_operativo`, los mismos que enlazan (DEC-163 #3), y el resto de los roles internos recibe `403`. Expone `vehicle_id`, `number` y `vin`, que `listarPosicionesViaje` nunca expone: por eso no se reutiliza esa operación. No devuelve posiciones.
+         */
+        get: operations["listarVehiculosMotiveSinEnlazar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Vehículo de Motive que `tracking` ya recibió y que no tiene enlace vigente (DEC-163 #15). No lleva posición. */
+        VehiculoMotiveVisto: {
+            /** @description Procedencia de la señal; hoy siempre `motive`. */
+            fuente: string;
+            /** @description Identificador del vehículo en Motive. */
+            vehicle_id: string;
+            /** @description Número económico que reporta Motive; null si no lo trae. */
+            number?: string | null;
+            /** @description VIN que reporta Motive; null si no lo trae. El catálogo no lo guarda (DEC-163 */
+            vin?: string | null;
+            /** @description Instante de recepción en Argos (`received_at`) de la primera muestra. */
+            primera_muestra_en: components["schemas"]["MarcaTiempo"];
+            /** @description Instante de recepción en Argos (`received_at`) de la última muestra. */
+            ultima_muestra_en: components["schemas"]["MarcaTiempo"];
+        };
+        PaginaVehiculosMotiveVistos: {
+            items: components["schemas"]["VehiculoMotiveVisto"][];
+            /** @description Opcional; mismo formato que `Cursor`. null si no hay más. */
+            cursor_siguiente: string | null;
+        };
         PosicionesViaje: {
             viaje_id: components["schemas"]["Id"];
             /** @description Una posición por unidad de la escolta. Vacía si el viaje no está en curso o no hay posiciones. */
@@ -103,6 +145,8 @@ export interface components {
                 motivo: string;
             }[];
         };
+        /** @description Cursor opaco de paginación o de catch-up. El cliente lo devuelve tal cual; su forma interna no es contrato. */
+        Cursor: string;
     };
     responses: {
         /** @description Token ausente, inválido, expirado o con sesión revocada (fallo cerrado). */
@@ -125,6 +169,15 @@ export interface components {
         };
         /** @description El recurso no existe o no es visible dentro del alcance del llamante. */
         NoEncontrado: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description La petición no cumple el contrato (validación de cuerpo o parámetros). */
+        SolicitudInvalida: {
             headers: {
                 [name: string]: unknown;
             };
@@ -163,6 +216,31 @@ export interface operations {
             401: components["responses"]["NoAutorizado"];
             403: components["responses"]["Prohibido"];
             404: components["responses"]["NoEncontrado"];
+        };
+    };
+    listarVehiculosMotiveSinEnlazar: {
+        parameters: {
+            query?: {
+                cursor?: components["schemas"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de vehículos de Motive vistos sin enlazar. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaVehiculosMotiveVistos"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
         };
     };
 }

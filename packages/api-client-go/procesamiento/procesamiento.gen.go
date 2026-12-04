@@ -31,6 +31,9 @@ const (
 	Unidad PosicionUnidadObjeto = "unidad"
 )
 
+// Cursor Cursor opaco de paginación o de catch-up. El cliente lo devuelve tal cual; su forma interna no es contrato.
+type Cursor = string
+
 // Error defines model for Error.
 type Error struct {
 	// Codigo Código de máquina, estable y en snake_case. Los consumidores ramifican sobre este valor, no sobre `mensaje`.
@@ -51,6 +54,13 @@ type Id = openapi_types.UUID
 
 // MarcaTiempo Instante en UTC, RFC 3339.
 type MarcaTiempo = time.Time
+
+// PaginaVehiculosMotiveVistos defines model for PaginaVehiculosMotiveVistos.
+type PaginaVehiculosMotiveVistos struct {
+	// CursorSiguiente Opcional; mismo formato que `Cursor`. null si no hay más.
+	CursorSiguiente *string               `json:"cursor_siguiente"`
+	Items           []VehiculoMotiveVisto `json:"items"`
+}
 
 // PosicionUnidad Última posición de una unidad. Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo del proveedor.
 type PosicionUnidad struct {
@@ -100,6 +110,27 @@ type PosicionesViaje struct {
 	ViajeId Id `json:"viaje_id"`
 }
 
+// VehiculoMotiveVisto Vehículo de Motive que `tracking` ya recibió y que no tiene enlace vigente (DEC-163 #15). No lleva posición.
+type VehiculoMotiveVisto struct {
+	// Fuente Procedencia de la señal; hoy siempre `motive`.
+	Fuente string `json:"fuente"`
+
+	// Number Número económico que reporta Motive; null si no lo trae.
+	Number *string `json:"number"`
+
+	// PrimeraMuestraEn Instante de recepción en Argos (`received_at`) de la primera muestra.
+	PrimeraMuestraEn MarcaTiempo `json:"primera_muestra_en"`
+
+	// UltimaMuestraEn Instante de recepción en Argos (`received_at`) de la última muestra.
+	UltimaMuestraEn MarcaTiempo `json:"ultima_muestra_en"`
+
+	// VehicleId Identificador del vehículo en Motive.
+	VehicleId string `json:"vehicle_id"`
+
+	// Vin VIN que reporta Motive; null si no lo trae. El catálogo no lo guarda (DEC-163
+	Vin *string `json:"vin"`
+}
+
 // NoAutorizado defines model for NoAutorizado.
 type NoAutorizado = Error
 
@@ -108,6 +139,14 @@ type NoEncontrado = Error
 
 // Prohibido defines model for Prohibido.
 type Prohibido = Error
+
+// SolicitudInvalida defines model for SolicitudInvalida.
+type SolicitudInvalida = Error
+
+// ListarVehiculosMotiveSinEnlazarParams defines parameters for ListarVehiculosMotiveSinEnlazar.
+type ListarVehiculosMotiveSinEnlazarParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
 
 // RequestEditorFn  is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -182,8 +221,23 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 
 // The interface specification for the client above.
 type ClientInterface interface {
+	// ListarVehiculosMotiveSinEnlazar request
+	ListarVehiculosMotiveSinEnlazar(ctx context.Context, params *ListarVehiculosMotiveSinEnlazarParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListarPosicionesViaje request
 	ListarPosicionesViaje(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+func (c *Client) ListarVehiculosMotiveSinEnlazar(ctx context.Context, params *ListarVehiculosMotiveSinEnlazarParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListarVehiculosMotiveSinEnlazarRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 func (c *Client) ListarPosicionesViaje(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -196,6 +250,55 @@ func (c *Client) ListarPosicionesViaje(ctx context.Context, id Id, reqEditors ..
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewListarVehiculosMotiveSinEnlazarRequest generates requests for ListarVehiculosMotiveSinEnlazar
+func NewListarVehiculosMotiveSinEnlazarRequest(server string, params *ListarVehiculosMotiveSinEnlazarParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/vehiculos-motive/sin-enlazar")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "cursor", runtime.ParamLocationQuery, *params.Cursor); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
 }
 
 // NewListarPosicionesViajeRequest generates requests for ListarPosicionesViaje
@@ -275,8 +378,36 @@ func WithBaseURL(baseURL string) ClientOption {
 
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
+	// ListarVehiculosMotiveSinEnlazarWithResponse request
+	ListarVehiculosMotiveSinEnlazarWithResponse(ctx context.Context, params *ListarVehiculosMotiveSinEnlazarParams, reqEditors ...RequestEditorFn) (*ListarVehiculosMotiveSinEnlazarResponse, error)
+
 	// ListarPosicionesViajeWithResponse request
 	ListarPosicionesViajeWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*ListarPosicionesViajeResponse, error)
+}
+
+type ListarVehiculosMotiveSinEnlazarResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *PaginaVehiculosMotiveVistos
+	JSON400      *SolicitudInvalida
+	JSON401      *NoAutorizado
+	JSON403      *Prohibido
+}
+
+// Status returns HTTPResponse.Status
+func (r ListarVehiculosMotiveSinEnlazarResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListarVehiculosMotiveSinEnlazarResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
 }
 
 type ListarPosicionesViajeResponse struct {
@@ -304,6 +435,15 @@ func (r ListarPosicionesViajeResponse) StatusCode() int {
 	return 0
 }
 
+// ListarVehiculosMotiveSinEnlazarWithResponse request returning *ListarVehiculosMotiveSinEnlazarResponse
+func (c *ClientWithResponses) ListarVehiculosMotiveSinEnlazarWithResponse(ctx context.Context, params *ListarVehiculosMotiveSinEnlazarParams, reqEditors ...RequestEditorFn) (*ListarVehiculosMotiveSinEnlazarResponse, error) {
+	rsp, err := c.ListarVehiculosMotiveSinEnlazar(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListarVehiculosMotiveSinEnlazarResponse(rsp)
+}
+
 // ListarPosicionesViajeWithResponse request returning *ListarPosicionesViajeResponse
 func (c *ClientWithResponses) ListarPosicionesViajeWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*ListarPosicionesViajeResponse, error) {
 	rsp, err := c.ListarPosicionesViaje(ctx, id, reqEditors...)
@@ -311,6 +451,53 @@ func (c *ClientWithResponses) ListarPosicionesViajeWithResponse(ctx context.Cont
 		return nil, err
 	}
 	return ParseListarPosicionesViajeResponse(rsp)
+}
+
+// ParseListarVehiculosMotiveSinEnlazarResponse parses an HTTP response from a ListarVehiculosMotiveSinEnlazarWithResponse call
+func ParseListarVehiculosMotiveSinEnlazarResponse(rsp *http.Response) (*ListarVehiculosMotiveSinEnlazarResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListarVehiculosMotiveSinEnlazarResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PaginaVehiculosMotiveVistos
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SolicitudInvalida
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest NoAutorizado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Prohibido
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseListarPosicionesViajeResponse parses an HTTP response from a ListarPosicionesViajeWithResponse call

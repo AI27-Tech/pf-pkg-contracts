@@ -1321,6 +1321,90 @@ export interface paths {
         patch: operations["actualizarVehiculo"];
         trace?: never;
     };
+    "/api/v1/vehiculos/{id}/enlace-motive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del vehículo del catálogo. */
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Enlace vigente del vehículo con su historia de vigencias (audiencia interna).
+         * @description Reenvía a `catalogos.obtenerEnlaceMotiveVehiculo`. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres.
+         */
+        get: operations["obtenerEnlaceMotiveVehiculo"];
+        /**
+         * Cambiar el vehículo de Motive enlazado (audiencia interna).
+         * @description Reenvía a `catalogos.cambiarEnlaceMotive`. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres.
+         *
+         *     El `vigente_hasta` del enlace cerrado es IGUAL al `vigente_desde` del enlace nuevo: sin hueco ni traslape.
+         *
+         *     `400` si `vehicle_id` va vacío. Precedencia de errores: `404` si el vehículo no existe; luego `409` si está `inactiva`; luego las reglas del enlace: `404` si no tiene enlace vigente y `409` si el vehículo de Motive nuevo ya está enlazado a otro vehículo.
+         */
+        put: operations["cambiarEnlaceMotive"];
+        /**
+         * Enlazar un vehículo de Motive con el vehículo, o confirmar la sugerencia (audiencia interna).
+         * @description Reenvía a `catalogos.crearEnlaceMotive`. Es la acción de confirmar una sugerencia y también la de elegir el vehículo a mano. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres.
+         *
+         *     `400` si `vehicle_id` va vacío; `vehicle_id` no admite espacios en blanco. Precedencia de errores: `404` si el vehículo no existe; luego `409` si está `inactiva` (dado de baja; al reactivarlo hay que crear el enlace de nuevo); luego las reglas del enlace, que responden `409`: ya tiene enlace vigente o ese vehículo de Motive ya está enlazado a otro.
+         */
+        post: operations["crearEnlaceMotive"];
+        /**
+         * Quitar el enlace del vehículo (audiencia interna).
+         * @description Reenvía a `catalogos.quitarEnlaceMotive`. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres. `404` si el vehículo no existe o no tiene enlace vigente. Reactivar un vehículo dado de baja no restituye el enlace que la baja cerró.
+         */
+        delete: operations["quitarEnlaceMotive"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/enlaces-motive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar los enlaces de vehículos de Motive (audiencia interna).
+         * @description Reenvía a `catalogos.listarEnlacesMotive`: paginada por cursor, solo las vigencias abiertas por defecto (`solo_vigentes=false` incluye las cerradas). Solo audiencia Interno; leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3), y el resto de los roles internos y el Cliente reciben `403`.
+         *     El orden es estable por `enlace_id` ascendente y el cursor es por `enlace_id`. El cursor solo vale con el mismo valor de `solo_vigentes` con que se obtuvo: no se debe cambiar entre páginas. Con `solo_vigentes=true`, una vigencia que se cierra entre páginas sale del recorrido.
+         */
+        get: operations["listarEnlacesMotive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vehiculos-motive/sin-enlazar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar los vehículos de Motive sin enlazar, con sugerencias por económico (audiencia interna).
+         * @description Reenvía a `procesamiento.listarVehiculosMotiveSinEnlazar` y agrega a cada elemento `sugerencias`: los vehículos del catálogo cuyo `economico` coincide con el `number` de Motive (DEC-163 #5). Es un arreglo porque el económico puede repetirse en el catálogo: no se pierde ninguna coincidencia y la persona decide. Vacío si no hay coincidencia o el elemento no trae `number`; entonces elige el vehículo a mano. Solo se sugieren vehículos `activa` y sin enlace vigente, porque confirmar sobre otro respondería `409`; para saberlo `bff` usa `listarVehiculos` y `listarEnlacesMotive`, sin consultar vehículo por vehículo. No se compara VIN (DEC-163 #6). La regla de comparación la define `bff`, no este contrato: por defecto, sin distinguir mayúsculas y sin espacios en los extremos, y puede cambiar sin versionar el contrato. El «sin enlazar» lo calcula `procesamiento` con su copia del enlace vigente, no `bff`; el orden es por `vehicle_id` ascendente y el cursor es por `vehicle_id`. `sugerencias` siempre es un arreglo: el servicio devuelve `[]` y nunca `null`.
+         *
+         *     Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres.
+         */
+        get: operations["listarVehiculosMotiveSinEnlazar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/custodios": {
         parameters: {
             query?: never;
@@ -2476,6 +2560,68 @@ export interface components {
             placas?: string;
             /** @enum {string} */
             estado?: "activa" | "inactiva";
+        };
+        /** @description Una vigencia del enlace entre un vehículo de Motive y un vehículo del catálogo (DEC-163 #13 y #14). No lleva la unidad: sale del roster (DEC-163 #2). Es dato de configuración, no de posición. */
+        EnlaceMotive: {
+            /** @description Identificador de la vigencia (es el `enlace_id` del evento). */
+            id: components["schemas"]["Id"];
+            /** @description Procedencia del vehículo externo; hoy siempre `motive`. */
+            fuente: string;
+            /** @description Identificador del vehículo en Motive. */
+            vehicle_id: string;
+            /** @description Vehículo del catálogo (`catalogos.vehiculo`) al que se enlaza. */
+            vehiculo_id: components["schemas"]["Id"];
+            vigente_desde: components["schemas"]["MarcaTiempo"];
+            /**
+             * Format: date-time
+             * @description Fin de la vigencia, o null si es la vigente. Mismo formato que `MarcaTiempo`.
+             */
+            vigente_hasta: string | null;
+            /** @description Por qué se cerró: `cambio`, `quitado` o `baja_vehiculo` (los mismos valores de `causa` del evento `enlace_motive.cambiado`). null mientras la vigencia está abierta, igual que `vigente_hasta`. La vigencia es el intervalo semiabierto [`vigente_desde`, `vigente_hasta`). */
+            causa_cierre: string | null;
+        };
+        PaginaEnlacesMotive: {
+            items: components["schemas"]["EnlaceMotive"][];
+            /** @description Opcional; mismo formato que `Cursor`. null si no hay más. */
+            cursor_siguiente: string | null;
+        };
+        /** @description Cuerpo de crear o cambiar el enlace. El vehículo del catálogo va en la ruta. */
+        EnlaceMotiveEntrada: {
+            /** @description Identificador del vehículo en Motive. Sin espacios en blanco; vacío o con espacios responde `400`. El servidor además rechaza los espacios Unicode (p. ej. NBSP): el `\S` de Go (RE2) y el de JS difieren, así que un valor puede pasar el `pattern` en el cliente y aun así responder `400`. */
+            vehicle_id: string;
+        };
+        EnlaceMotiveVehiculo: {
+            vehiculo_id: components["schemas"]["Id"];
+            /** @description Vigencia abierta, o null si el vehículo está sin enlazar. */
+            vigente: components["schemas"]["EnlaceMotive"] | null;
+            /** @description Vigencias cerradas, de la más reciente a la más antigua. Sin paginar. */
+            historia: components["schemas"]["EnlaceMotive"][];
+        };
+        /** @description Vehículo del catálogo que coincide por número económico. Es una propuesta: no enlaza nada hasta que una persona la confirma. */
+        SugerenciaEnlaceMotive: {
+            vehiculo_id: components["schemas"]["Id"];
+            /** @description Número económico del vehículo del catálogo. */
+            economico: string;
+        };
+        /** @description Vehículo de Motive visto por `tracking` sin enlace vigente, con sus sugerencias por número económico. Solo audiencia Interno. */
+        VehiculoMotiveSinEnlazar: {
+            /** @description Procedencia de la señal; hoy siempre `motive`. */
+            fuente: string;
+            /** @description Identificador del vehículo en Motive. */
+            vehicle_id: string;
+            /** @description Número económico que reporta Motive; null si no lo trae. */
+            number?: string | null;
+            /** @description VIN que reporta Motive; null si no lo trae. */
+            vin?: string | null;
+            primera_muestra_en: components["schemas"]["MarcaTiempo"];
+            ultima_muestra_en: components["schemas"]["MarcaTiempo"];
+            /** @description Vehículos del catálogo (activos y sin enlace vigente) cuyo `economico` coincide con `number`. Vacío (`[]`, nunca `null`) si no hay. Con más de uno, el panel decide. */
+            sugerencias: components["schemas"]["SugerenciaEnlaceMotive"][];
+        };
+        PaginaVehiculosMotiveSinEnlazar: {
+            items: components["schemas"]["VehiculoMotiveSinEnlazar"][];
+            /** @description Opcional; mismo formato que `Cursor`. null si no hay más. */
+            cursor_siguiente: string | null;
         };
         PaginaVehiculos: {
             items: components["schemas"]["Vehiculo"][];
@@ -5579,6 +5725,172 @@ export interface operations {
             403: components["responses"]["Prohibido"];
             404: components["responses"]["NoEncontrado"];
             409: components["responses"]["Conflicto"];
+        };
+    };
+    obtenerEnlaceMotiveVehiculo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del vehículo del catálogo. */
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enlace vigente (null si no hay) e historia. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnlaceMotiveVehiculo"];
+                };
+            };
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    cambiarEnlaceMotive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del vehículo del catálogo. */
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnlaceMotiveEntrada"];
+            };
+        };
+        responses: {
+            /** @description Enlace vigente tras el cambio. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnlaceMotive"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
+            404: components["responses"]["NoEncontrado"];
+            409: components["responses"]["Conflicto"];
+        };
+    };
+    crearEnlaceMotive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del vehículo del catálogo. */
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnlaceMotiveEntrada"];
+            };
+        };
+        responses: {
+            /** @description Enlace creado. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnlaceMotive"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
+            404: components["responses"]["NoEncontrado"];
+            409: components["responses"]["Conflicto"];
+        };
+    };
+    quitarEnlaceMotive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador del vehículo del catálogo. */
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enlace cerrado. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    listarEnlacesMotive: {
+        parameters: {
+            query?: {
+                cursor?: components["schemas"]["Cursor"];
+                /** @description Si es `true` (por defecto), solo las vigencias abiertas. */
+                solo_vigentes?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de enlaces. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaEnlacesMotive"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
+        };
+    };
+    listarVehiculosMotiveSinEnlazar: {
+        parameters: {
+            query?: {
+                cursor?: components["schemas"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de vehículos de Motive sin enlazar. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaVehiculosMotiveSinEnlazar"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
         };
     };
     listarCustodios: {

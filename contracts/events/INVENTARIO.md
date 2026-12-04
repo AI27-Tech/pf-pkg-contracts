@@ -66,6 +66,8 @@ Reglas que este inventario materializa:
 | `emergencia.resuelta` | 1 | `mensajeria` | `realtime`, `reportes` | `caso_emergencia_id` | restringida |
 | `emergencia.cerrada` | 1 | `mensajeria` | `realtime`, `reportes` | `caso_emergencia_id` | restringida |
 | `posicion.normalizada` | 1 | `procesamiento` | `procesamiento` | `unidad_id` si existe, si no `fuente` + `vehicle_id` | restringida |
+| `enlace_motive.cambiado` | 1 | `catalogos` | `procesamiento` | `enlace_id` | amplia |
+| `unidad.cambiada` | 1 | `operacion` | `procesamiento` | `unidad_id` | amplia |
 
 ## Notas por familia
 
@@ -139,6 +141,39 @@ Reglas que este inventario materializa:
   ausencia significa que el proveedor no los entregó y `0` es un valor real
   (norte / unidad detenida). Los duplicados y atrasos se conservan para
   diagnóstico; no son errores de negocio (DEC-159 #4).
+- **Enlace de vehículos de Motive (`enlace_motive.cambiado`) y unidad
+  (`unidad.cambiada`)** (`tracer.53`, E2-T12, DEC-163 #16) — Opción A: eventos
+  con datos para que `procesamiento` arme su copia sin aristas hacia `catalogos`
+  ni `operacion` (DEC-159 #16.13). `catalogos` publica `enlace_motive.cambiado`
+  por cada vigencia que se abre o se cierra (crear, cambiar, quitar, baja del
+  vehículo); `operacion` publica `unidad.cambiada` al crear o cambiar el
+  vehículo o el `activa` de una unidad. `procesamiento` es consumidor durable de
+  ambos. Superficie **amplia**: llevan identificadores y vigencias de
+  configuración, no posición. `catalogo.actualizado` no cambia.
+  - **Enlace:** vigencia = intervalo semiabierto `[vigente_desde, vigente_hasta)`.
+    Un PUT publica dos eventos (cierre del `enlace_id` viejo y apertura de uno
+    nuevo). El consumidor resuelve en el instante t por intervalos, no por orden
+    de llegada; si dos se traslapan por llegada desordenada, gana el de
+    `vigente_desde` más reciente. En un PUT, el `vigente_hasta` del enlace
+    cerrado es IGUAL al `vigente_desde` del nuevo. `causa` de toda fila: `alta`,
+    `cambio`, `quitado`, `baja_vehiculo`, `republicacion`. Una muestra anterior
+    al primer enlace del vehículo queda sin enlace.
+  - **Unidad:** `procesamiento` conserva la SECUENCIA de estados por unidad. La
+    unidad vigente de un vehículo en t es la unidad cuyo estado más reciente con
+    `cambiada_en` <= t tiene ese `vehiculo_id` y `activa`; con dos candidatas
+    gana la de `cambiada_en` más reciente y, si empatan, la de `unidad_id`
+    mayor (lexicográfico). `operacion` garantiza `cambiada_en` estrictamente
+    creciente por `unidad_id`. Una muestra anterior al primer estado conocido
+    queda sin unidad. No hay `vehiculo_id_anterior`.
+  - **Estado inicial:** al arrancar, `catalogos` y `operacion` republican el
+    estado vigente CON EL MISMO evento y conservando el `cambiado_en` /
+    `cambiada_en` ORIGINAL (nunca now()). El consumidor es idempotente por
+    (agregado, `cambiado_en` / `cambiada_en`). Solo se republica el estado
+    vigente, no las vigencias cerradas previas al despliegue. Origen de
+    `cambiada_en` en la unidad: el último cambio de `vehiculo_id` o `activa` si
+    `operacion` lo conoce; si no, el instante de la republicación inicial
+    (única excepción a "nunca now()"), y las muestras anteriores quedan sin
+    unidad. Un cambio solo de custodios o cliente no mueve `cambiada_en`.
 
 ## Fuera del tracer (declarado, NO incluido)
 
