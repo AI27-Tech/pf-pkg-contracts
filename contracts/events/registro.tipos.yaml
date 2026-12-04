@@ -322,6 +322,29 @@ tipos:
     agregado: unidad_id si existe, si no fuente + vehicle_id
     sensibilidad: restringida
 
+  # --- Enlace de vehículos de Motive (`tracer.53`, E2-T12, DEC-163 #16) --------
+  # Opción A: eventos con datos, para que `procesamiento` arme su propia copia
+  # sin aristas hacia `catalogos` ni `operacion` (DEC-159 #16.13).
+  # Superficie AMPLIA, igual que `catalogo.actualizado` y `viaje.*`: llevan
+  # identificadores y vigencias de configuración, no posición, ruta ni datos de
+  # personas. La sensibilidad de la posición (restringida) no se hereda al
+  # enlace; el `vehicle_id` de Motive solo es un identificador opaco.
+  # `enlace_motive.cambiado` se ordena por la vigencia (`enlace_id`); no hay
+  # orden entre vigencias, que el consumidor resuelve por sus fechas.
+  - tipo: enlace_motive.cambiado
+    version: 1
+    productor: catalogos
+    consumidores_durables: [procesamiento]
+    agregado: enlace_id
+    sensibilidad: amplia
+
+  - tipo: unidad.cambiada
+    version: 1
+    productor: operacion
+    consumidores_durables: [procesamiento]
+    agregado: unidad_id
+    sensibilidad: amplia
+
 # Familias DECLARADAS FUERA del tracer. No entran al fanout de ninguna cola,
 # tema ni clave de orden de V1 (ADR 20). Se declaran para que una versión futura
 # las agregue explícitamente, no por omisión.

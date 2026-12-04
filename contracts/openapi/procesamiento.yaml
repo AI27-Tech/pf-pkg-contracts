@@ -8,6 +8,9 @@
 # ALCANCE (corte C de DEC-159, `tracer.51`; en `tracer.52`, corte D, también audiencia Cliente): solo la lectura de las
 # últimas posiciones de las unidades de la escolta de un viaje.
 #
+# En `tracer.53` (E2-T12, DEC-163) se suma la lectura de los vehículos de Motive
+# vistos sin enlazar. El enlace se escribe en `catalogos`, no aquí.
+#
 # FUERA: la traza histórica, la frescura calculada (DEC-159 #16.9: C muestra hora
 # y antigüedad, sin `Stale`; la antigüedad la calcula el consumidor desde
 # `located_at`), la vista de Reacción y cualquier posición del tracto (RPA).
@@ -15,7 +18,7 @@
 openapi: 3.0.3
 info:
   title: AI27 — procesamiento
-  version: 0.1.0-tracer.52
+  version: 0.1.0-tracer.53
   description: >-
     Posiciones GPS normalizadas de las unidades de AI27, proyectadas por viaje.
     Superficie interna: `bff` es el único consumidor. No expone `vehicle_id`,
@@ -34,6 +37,10 @@ security:
 tags:
 - name: posiciones
   description: Última posición conocida de cada unidad de la escolta de un viaje.
+- name: vehiculos-motive
+  description: >-
+    Vehículos de Motive que `tracking` ya recibió y que aún no tienen enlace
+    vigente con un vehículo del catálogo (DEC-163 #15).
 
 paths:
   /api/v1/viajes/{id}/posiciones:
@@ -76,8 +83,88 @@ paths:
         "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
         "404": {$ref: "_comunes.yaml#/components/responses/NoEncontrado"}
 
+  # E2-T12, DEC-163 #15. La lista sale de lo que `tracking` ya recibió, no de una
+  # consulta a la API de Motive: un vehículo que Motive no lista no aparece. Se
+  # excluye lo que tiene enlace vigente en la copia que `procesamiento` arma de
+  # `enlace_motive.cambiado`.
+  /api/v1/vehiculos-motive/sin-enlazar:
+    get:
+      operationId: listarVehiculosMotiveSinEnlazar
+      tags: [vehiculos-motive]
+      summary: Listar los vehículos de Motive vistos que no tienen enlace vigente.
+      description: >-
+        Devuelve cada `vehicle_id` de Motive del que `tracking` recibió al menos
+        una muestra y que no tiene un enlace vigente con un vehículo del
+        catálogo, con su número económico (`number`), su `vin` si Motive lo
+        trae y la primera y la última muestra recibidas. Paginada por cursor;
+        orden por `ultima_muestra_en` descendente.
+
+
+        Solo audiencia Interna: cualquier otra audiencia recibe `403`. Servicio a
+        servicio, `bff` es el único consumidor y decide el rol; en `bff` la
+        leen `administrador`, `coordinador` y `jefe_operativo`, los mismos que
+        enlazan (DEC-163 #3), y el resto de los roles internos recibe `403`.
+        Expone `vehicle_id`, `number` y `vin`, que `listarPosicionesViaje` nunca
+        expone: por eso no se reutiliza esa operación. No devuelve posiciones.
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema: {$ref: "_comunes.yaml#/components/schemas/Cursor"}
+      responses:
+        "200":
+          description: Página de vehículos de Motive vistos sin enlazar.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PaginaVehiculosMotiveVistos"}
+        "400": {$ref: "_comunes.yaml#/components/responses/SolicitudInvalida"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+
 components:
   schemas:
+    VehiculoMotiveVisto:
+      type: object
+      additionalProperties: false
+      required: [fuente, vehicle_id, primera_muestra_en, ultima_muestra_en]
+      description: >-
+        Vehículo de Motive que `tracking` ya recibió y que no tiene enlace
+        vigente (DEC-163 #15). No lleva posición.
+      properties:
+        fuente:
+          type: string
+          description: Procedencia de la señal; hoy siempre `motive`.
+        vehicle_id:
+          type: string
+          description: Identificador del vehículo en Motive.
+        number:
+          type: string
+          nullable: true
+          description: Número económico que reporta Motive; null si no lo trae.
+        vin:
+          type: string
+          nullable: true
+          description: VIN que reporta Motive; null si no lo trae. El catálogo no lo guarda (DEC-163 #6).
+        primera_muestra_en:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}]
+          description: Instante de recepción en Argos (`received_at`) de la primera muestra.
+        ultima_muestra_en:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}]
+          description: Instante de recepción en Argos (`received_at`) de la última muestra.
+
+    PaginaVehiculosMotiveVistos:
+      type: object
+      additionalProperties: false
+      required: [items, cursor_siguiente]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/VehiculoMotiveVisto"}
+        cursor_siguiente:
+          type: string
+          nullable: true
+          description: Opcional; mismo formato que `Cursor`. null si no hay más.
+
     PosicionesViaje:
       type: object
       additionalProperties: false

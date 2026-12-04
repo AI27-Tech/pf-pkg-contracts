@@ -3,6 +3,35 @@
 Registro de cambios del repositorio. El formato y las reglas están definidos en
 `.kiro/steering/changelog.md`. Entradas en español, las más recientes primero.
 
+## 2026-12-04 15:50 [tracer.53] — enlace de vehículos de Motive y eventos de enlace y unidad (E2-T12, DEC-163)
+
+**Para quién:** `pf-svc-catalogos` (guarda el enlace por vigencia y publica `enlace_motive.cambiado`), `pf-svc-operacion` (publica `unidad.cambiada`), `pf-svc-procesamiento` (consume ambos y expone los vehículos de Motive sin enlazar), `pf-svc-bff` y `pf-web-frontend-internal` (ficha del vehículo y lista «sin enlazar»).
+
+**Resumen:** PR 1 de 5 de E2-T12. Ola aditiva con el contrato del enlace de DEC-163: opción A, eventos con datos (#16). `catalogo.actualizado` no cambia. La unidad no va en el enlace: sale del roster (#2). Sin VIN en el catálogo (#6).
+
+**Cambios:**
+- Eventos nuevos en `registro.tipos.yaml`, `INVENTARIO.md` y dos `.proto`, ambos con `consumidores_durables: [procesamiento]`: `enlace_motive.cambiado` (productor `catalogos`, agregado `enlace_id`, mensaje `EnlaceMotiveCambiado` en `enlace_motive.proto`) y `unidad.cambiada` (productor `operacion`, agregado `unidad_id`, mensaje `UnidadCambiada` en `unidad.proto`).
+- `enlace_motive.cambiado` lleva la fila completa de la vigencia (`enlace_id`, `fuente`, `vehicle_id`, `vehiculo_id`, `vigente_desde`, `vigente_hasta` ausente si sigue abierta, `causa`, `cambiado_en`). Cambiar el enlace publica dos eventos (la vigencia cerrada y la nueva). El consumidor resuelve por fechas de vigencia, no por orden de llegada; por eso el agregado es la vigencia y no el vehículo.
+- `unidad.cambiada` lleva el estado completo de la unidad (`unidad_id`, `vehiculo_id`, `activa`, `cambiada_en`). La unidad vigente de un vehículo es la unidad activa con ese `vehiculo_id` (DEC-142 #4 impide dos activas). El roster no tiene vigencia propia, así que gana el `cambiada_en` más reciente por `unidad_id`.
+- **Sensibilidad: amplia** en ambos. Mismo criterio que `catalogo.actualizado` y `viaje.*`: llevan identificadores y vigencias de configuración, no posición, ruta ni datos de personas. La restricción de `posicion.normalizada` viene de que es ubicación en vivo; el enlace solo dice qué `vehicle_id` opaco corresponde a qué vehículo.
+- `contracts/openapi/catalogos.yaml`: `/api/v1/vehiculos/{id}/enlace-motive` con `obtenerEnlaceMotiveVehiculo` (GET, vigente más historia), `crearEnlaceMotive` (POST, 201), `cambiarEnlaceMotive` (PUT, 200, idempotente si el `vehicle_id` ya es el vigente) y `quitarEnlaceMotive` (DELETE, 204, cierra la vigencia sin borrarla). Errores: `400` si `vehicle_id` va vacío, `404` si el vehículo del catálogo no existe o no tiene enlace vigente (cambiar y quitar), `409` si el vehículo de Motive ya está enlazado a otro vehículo vigente o, al crear, si el vehículo ya tiene enlace vigente. Esquemas `EnlaceMotive`, `EnlaceMotiveEntrada`, `EnlaceMotiveVehiculo`. `actualizarVehiculo` documenta que pasar a `inactiva` cierra el enlace vigente (`causa_cierre` `baja_vehiculo`, DEC-163 #10).
+- `contracts/openapi/procesamiento.yaml`: `GET /api/v1/vehiculos-motive/sin-enlazar` (`listarVehiculosMotiveSinEnlazar`), paginada por cursor, solo audiencia Interna. `VehiculoMotiveVisto`: `vehicle_id`, `number`, `vin` (ambos nulables), `primera_muestra_en` y `ultima_muestra_en` (`received_at`). Sale de lo que `tracking` ya recibió (#15). `info.version` a `0.1.0-tracer.53`.
+- `contracts/openapi/bff.yaml`: las mismas cuatro operaciones del enlace y `listarVehiculosMotiveSinEnlazar`, esta con `sugerencia` por número económico contra `catalogos.vehiculo.economico` (`SugerenciaEnlaceMotive`, null sin coincidencia). Confirmar la sugerencia es `crearEnlaceMotive`. Solo audiencia Interno; crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (#3). El resto de los roles internos y el Cliente reciben `403`.
+- `contracts/openapi/operacion.yaml`: solo descripción de `crearUnidad` y `modificarUnidad` (publican `unidad.cambiada`). Sin cambio de esquema.
+- `VERSION` y `packages/api-client-ts/package.json` a `v0.1.0-tracer.53` / `0.1.0-tracer.53`, tras verificar que `-d`, `-q`, `-m` y los tags no tenían `.53`. Regenerados Go y TS con `make generate`.
+
+**Pendientes de DEC-163 que esta ola no resuelve:** quién lee el enlace entre los demás roles internos (queda restringido a los tres que lo editan); la regla exacta de coincidencia por número económico (mayúsculas, espacios); si se puede enlazar un vehículo ya dado de baja; el estado inicial de la copia de `procesamiento` (los eventos solo cubren cambios posteriores al despliegue, así que `catalogos` y `operacion` deben republicar el estado actual al arrancar, a definir en sus PR).
+
+**Compatibilidad:** aditiva. `breaking-openapi` contra `v0.1.0-tracer.52` y `buf breaking` contra `pf-contracts-m` pasan; no hay `rompimientos/` nuevo.
+
+**Aviso al subir el pin del cliente Go (git-workflow §8):** sin renombres de constantes de enum. Se evitó a propósito el enum `fuente` (`motive`) en los esquemas HTTP, que habría colisionado con `PosicionUnidad.fuente` en `procesamiento` y prefijado constantes; `fuente` y `causa` son cadenas. Verificado con `go build ./...` en copias desechables de `pf-svc-catalogos`, `pf-svc-bff`, `pf-svc-operacion` y `pf-svc-procesamiento` con `replace` local al `api-client-go` generado: los cuatro compilan. Tipos nuevos en `procesamiento`: además de los de la lista, aparecen los alias `Cursor` y `SolicitudInvalida`.
+
+**Tags:** esta ola necesita DOS tags al publicarse (git-workflow §9): `v0.1.0-tracer.53` y `packages/api-client-go/v0.1.0-tracer.53`, sobre el mismo commit de `-m`. No se crean en este PR.
+
+**Verificación:** ver el PR. `make contract-tests` queda pendiente: requiere un tag publicado.
+
+**Archivos modificados:** `contracts/openapi/bff.yaml`, `contracts/openapi/catalogos.yaml`, `contracts/openapi/procesamiento.yaml`, `contracts/openapi/operacion.yaml`, `contracts/events/registro.tipos.yaml`, `contracts/events/INVENTARIO.md`, `contracts/events/ai27/eventos/v1/enlace_motive.proto` (nuevo), `contracts/events/ai27/eventos/v1/unidad.proto` (nuevo), `packages/api-client-go/{bff,catalogos,procesamiento,registro}/*.gen.go`, `packages/api-client-go/eventos/ai27/eventos/v1/{enlace_motive,unidad}.pb.go` (nuevos), `packages/api-client-ts/src/openapi/{bff,catalogos,operacion,procesamiento}.gen.ts`, `packages/api-client-ts/src/registro/registro.gen.ts`, `packages/api-client-ts/src/eventos/ai27/eventos/v1/{enlace_motive,unidad}_pb.ts` (nuevos), `packages/api-client-ts/package.json`, `VERSION` y `CHANGELOG.md`.
+
 ## 2026-12-03 15:55 [tracer.52] — seguimiento del cliente con escolta de varias unidades y umbral de frescura (DEC-159, corte D)
 
 **Para quién:** `pf-svc-bff` (arma `posiciones` y calcula la frescura), `pf-svc-catalogos` (dueño del umbral), `pf-svc-procesamiento` (acepta audiencia Cliente en `listarPosicionesViaje`), `pf-web-frontend-client` (mapa de la escolta) y `pf-web-frontend-internal` (pantalla del umbral).

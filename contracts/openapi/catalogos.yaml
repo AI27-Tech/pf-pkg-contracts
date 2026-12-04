@@ -40,6 +40,11 @@ tags:
 - name: contratos
 - name: recursos
   description: Vehículos (átomos coche/moto) y custodios — los átomos de AI27 (ADR 31).
+- name: enlaces-motive
+  description: >-
+    Enlace de un vehículo de Motive con un vehículo del catálogo (DEC-163),
+    versionado por vigencia. Dato maestro de `catalogos`; la unidad no se guarda
+    aquí: sale del roster de `operacion`.
 - name: parametros
   description: >-
     Parámetros operativos administrables de una sola fila (DEC-159 #16.12):
@@ -411,7 +416,10 @@ paths:
         No sobrescribe: cierra la vigencia de la versión actual y crea una nueva
         (version+1), y emite `catalogo.actualizado` en la misma transacción
         (P17). La versión anterior sigue consultable con `?a_fecha`. Escritura
-        administrativa de E5 (brecha C7).
+        administrativa de E5 (brecha C7). Si el `estado` pasa a `inactiva` y el
+        vehículo tiene enlace con Motive vigente, la misma transacción lo cierra
+        (`causa_cierre` `baja_vehiculo`) y publica `enlace_motive.cambiado`
+        (DEC-163 #10).
       requestBody:
         required: true
         content:
@@ -458,6 +466,132 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/Aptitud"}
         "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "404": {$ref: "_comunes.yaml#/components/responses/NoEncontrado"}
+
+  # Enlace de vehículos de Motive (E2-T12, DEC-163, E5-HU-039). El enlace une el
+  # `vehicle_id` de Motive con un vehículo de `catalogos.vehiculo`. No guarda la
+  # unidad (sale del roster, DEC-163 #2) ni pasa por `catalogos.gps` (#1). Se
+  # versiona por vigencia (#14): cambiar o quitar cierra la fila vigente y, si
+  # procede, abre otra; nunca se sobrescribe. Cada fila que cambia publica
+  # `enlace_motive.cambiado` (consumidor durable: `procesamiento`). No emite
+  # `catalogo.actualizado`: ese evento solo invalida cachés de `operacion` y
+  # `mensajeria`, que no usan el enlace.
+  #
+  # La guarda de rol la aplica `bff`: crean, cambian y quitan `administrador`,
+  # `coordinador` y `jefe_operativo` (DEC-163 #3). La lectura queda restringida
+  # a esos tres roles mientras DEC-163 no decida quién más la ve (pendiente).
+  /api/v1/vehiculos/{id}/enlace-motive:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      description: Identificador del vehículo del catálogo.
+      schema: {$ref: "_comunes.yaml#/components/schemas/Id"}
+    get:
+      operationId: obtenerEnlaceMotiveVehiculo
+      tags: [enlaces-motive]
+      summary: Enlace vigente de un vehículo con su historia de vigencias.
+      description: >-
+        Devuelve el enlace vigente (`vigente`, null si el vehículo no tiene) y
+        las vigencias ya cerradas (`historia`, de la más reciente a la más
+        antigua). `404` si el vehículo no existe. Un vehículo sin enlace es
+        «pendiente de enlazar», no un error (DEC-163 #7): responde `200` con
+        `vigente` null.
+      responses:
+        "200":
+          description: Enlace vigente e historia.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EnlaceMotiveVehiculo"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+        "404": {$ref: "_comunes.yaml#/components/responses/NoEncontrado"}
+    post:
+      operationId: crearEnlaceMotive
+      tags: [enlaces-motive]
+      summary: Enlazar un vehículo de Motive con el vehículo (abre una vigencia).
+      description: >-
+        Abre la vigencia del enlace con `vigente_desde` en el momento de la
+        llamada. Es la acción de confirmar la sugerencia por número económico o
+        de elegir el vehículo a mano (DEC-163 #5); nada se activa sin esta
+        llamada. Publica `enlace_motive.cambiado` (`causa` `creado`) en la misma
+        transacción.
+
+
+        `400` si `vehicle_id` va vacío. `404` si el vehículo del catálogo no
+        existe. `409` si el vehículo ya tiene un enlace vigente (se cambia con
+        `cambiarEnlaceMotive`) o si ese `vehicle_id` de Motive ya está enlazado
+        de forma vigente a OTRO vehículo: un vehículo de AI27 tiene como máximo
+        un vehículo de Motive vigente y viceversa. No se compara VIN: el
+        catálogo no lo guarda (DEC-163 #6).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EnlaceMotiveEntrada"}
+      responses:
+        "201":
+          description: Enlace creado, con su vigencia abierta.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EnlaceMotive"}
+        "400": {$ref: "_comunes.yaml#/components/responses/SolicitudInvalida"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+        "404": {$ref: "_comunes.yaml#/components/responses/NoEncontrado"}
+        "409": {$ref: "_comunes.yaml#/components/responses/Conflicto"}
+    put:
+      operationId: cambiarEnlaceMotive
+      tags: [enlaces-motive]
+      summary: Cambiar el vehículo de Motive enlazado (cierra una vigencia y abre otra).
+      description: >-
+        Caso del gateway que se instaló en otro vehículo (DEC-163 #8): cierra la
+        vigencia actual (`causa` `cambiado`) y abre una nueva con el
+        `vehicle_id` recibido, en la misma transacción. Publica
+        `enlace_motive.cambiado` por cada fila que cambia (la cerrada y la
+        nueva). Si el `vehicle_id` recibido ya es el vigente, responde `200` con
+        el enlace actual y no crea vigencia ni publica evento.
+
+
+        `400` si `vehicle_id` va vacío. `404` si el vehículo no existe o no
+        tiene enlace vigente (para enlazarlo por primera vez, `crearEnlaceMotive`).
+        `409` si el `vehicle_id` nuevo ya está enlazado de forma vigente a OTRO
+        vehículo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EnlaceMotiveEntrada"}
+      responses:
+        "200":
+          description: Enlace vigente tras el cambio.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EnlaceMotive"}
+        "400": {$ref: "_comunes.yaml#/components/responses/SolicitudInvalida"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+        "404": {$ref: "_comunes.yaml#/components/responses/NoEncontrado"}
+        "409": {$ref: "_comunes.yaml#/components/responses/Conflicto"}
+    delete:
+      operationId: quitarEnlaceMotive
+      tags: [enlaces-motive]
+      summary: Quitar el enlace (cierra la vigencia).
+      description: >-
+        Cierra la vigencia actual (`causa` `quitado`); el vehículo vuelve a
+        «sin enlazar» y sus posiciones nuevas quedan sin atribuir (DEC-163 #8).
+        La fila no se borra: queda en la historia. Publica `enlace_motive.cambiado`.
+        `404` si el vehículo no existe o no tiene enlace vigente.
+
+
+        Baja del vehículo (DEC-163 #10): cuando `actualizarVehiculo` pone el
+        `estado` en `inactiva`, `catalogos` cierra el enlace vigente (`causa`
+        `baja_vehiculo`) y publica el mismo evento. Reactivar el vehículo no
+        restituye el enlace: una persona lo vuelve a crear.
+      responses:
+        "204": {description: Enlace cerrado.}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
         "404": {$ref: "_comunes.yaml#/components/responses/NoEncontrado"}
 
   /api/v1/custodios:
@@ -1056,6 +1190,67 @@ components:
         estado:
           type: string
           enum: [activa, inactiva]
+
+    EnlaceMotive:
+      type: object
+      additionalProperties: false
+      required: [id, fuente, vehicle_id, vehiculo_id, vigente_desde, vigente_hasta]
+      description: >-
+        Una vigencia del enlace entre un vehículo de Motive y un vehículo del
+        catálogo (DEC-163 #13 y #14). No lleva la unidad: sale del roster
+        (DEC-163 #2). Es dato de configuración, no de posición.
+      properties:
+        id:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/Id"}]
+          description: Identificador de la vigencia (es el `enlace_id` del evento).
+        fuente:
+          type: string
+          description: Procedencia del vehículo externo; hoy siempre `motive`.
+        vehicle_id:
+          type: string
+          minLength: 1
+          description: Identificador del vehículo en Motive.
+        vehiculo_id:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/Id"}]
+          description: Vehículo del catálogo (`catalogos.vehiculo`) al que se enlaza.
+        vigente_desde: {$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}
+        vigente_hasta:
+          type: string
+          format: date-time
+          nullable: true
+          description: Fin de la vigencia, o null si es la vigente. Mismo formato que `MarcaTiempo`.
+        causa_cierre:
+          type: string
+          nullable: true
+          description: >-
+            Por qué se cerró: `cambiado`, `quitado` o `baja_vehiculo`. null
+            mientras la vigencia está abierta.
+
+    EnlaceMotiveEntrada:
+      type: object
+      additionalProperties: false
+      required: [vehicle_id]
+      description: Cuerpo de crear o cambiar el enlace. El vehículo del catálogo va en la ruta.
+      properties:
+        vehicle_id:
+          type: string
+          minLength: 1
+          description: Identificador del vehículo en Motive. Vacío responde `400`.
+
+    EnlaceMotiveVehiculo:
+      type: object
+      additionalProperties: false
+      required: [vehiculo_id, vigente, historia]
+      properties:
+        vehiculo_id: {$ref: "_comunes.yaml#/components/schemas/Id"}
+        vigente:
+          allOf: [{$ref: "#/components/schemas/EnlaceMotive"}]
+          nullable: true
+          description: Vigencia abierta, o null si el vehículo está sin enlazar.
+        historia:
+          type: array
+          description: Vigencias cerradas, de la más reciente a la más antigua. Sin paginar.
+          items: {$ref: "#/components/schemas/EnlaceMotive"}
 
     PaginaVehiculos:
       type: object

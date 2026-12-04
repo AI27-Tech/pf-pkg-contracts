@@ -66,6 +66,8 @@ Reglas que este inventario materializa:
 | `emergencia.resuelta` | 1 | `mensajeria` | `realtime`, `reportes` | `caso_emergencia_id` | restringida |
 | `emergencia.cerrada` | 1 | `mensajeria` | `realtime`, `reportes` | `caso_emergencia_id` | restringida |
 | `posicion.normalizada` | 1 | `procesamiento` | `procesamiento` | `unidad_id` si existe, si no `fuente` + `vehicle_id` | restringida |
+| `enlace_motive.cambiado` | 1 | `catalogos` | `procesamiento` | `enlace_id` | amplia |
+| `unidad.cambiada` | 1 | `operacion` | `procesamiento` | `unidad_id` | amplia |
 
 ## Notas por familia
 
@@ -139,6 +141,19 @@ Reglas que este inventario materializa:
   ausencia significa que el proveedor no los entregó y `0` es un valor real
   (norte / unidad detenida). Los duplicados y atrasos se conservan para
   diagnóstico; no son errores de negocio (DEC-159 #4).
+- **Enlace de vehículos de Motive (`enlace_motive.cambiado`) y unidad
+  (`unidad.cambiada`)** (`tracer.53`, E2-T12, DEC-163 #16) — Opción A: eventos
+  con datos para que `procesamiento` arme su copia sin aristas hacia `catalogos`
+  ni `operacion` (DEC-159 #16.13). `catalogos` publica `enlace_motive.cambiado`
+  por cada vigencia que se abre o se cierra (crear, cambiar, quitar, baja del
+  vehículo); `operacion` publica `unidad.cambiada` al crear o cambiar el
+  vehículo o el `activa` de una unidad. `procesamiento` es consumidor durable de
+  ambos. Superficie **amplia**: llevan identificadores y vigencias de
+  configuración, no posición. `enlace_motive.cambiado` se ordena por `enlace_id`
+  y el consumidor resuelve el enlace vigente por `vigente_desde`/`vigente_hasta`,
+  no por orden de llegada; `unidad.cambiada` se ordena por `unidad_id` y gana
+  `cambiada_en` más reciente. Ambos son idempotentes. `catalogo.actualizado` no
+  cambia.
 
 ## Fuera del tracer (declarado, NO incluido)
 

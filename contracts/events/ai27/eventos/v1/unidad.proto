@@ -1,0 +1,35 @@
+// Evento `unidad.cambiada`, publicado por `operacion` (E2-T12, DEC-163 #16).
+// Superficie AMPLIA: identificadores y un booleano del roster. Orden por
+// agregado = unidad_id.
+//
+// Consumidor durable: `procesamiento`, que arma su copia del roster para
+// resolver vehículo -> unidad vigente sin llamar a `operacion` (DEC-159 #16.13).
+syntax = "proto3";
+
+package ai27.eventos.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/AI27-Tech/pf-pkg-contracts/packages/api-client-go/eventos/ai27/eventos/v1;eventosv1";
+
+// unidad.cambiada — una unidad del roster se creó o cambió su vehículo o su
+// estado `activa`. Lleva el estado completo de la unidad, no un delta.
+//
+// La unidad vigente de un vehículo es la unidad ACTIVA con ese `vehiculo_id`:
+// `operacion` no permite que un vehículo esté en dos unidades activas (DEC-142
+// #4). El roster no versiona por vigencia, así que el orden lo da `cambiada_en`
+// por `unidad_id`: el consumidor conserva el estado con `cambiada_en` más
+// reciente y descarta uno más viejo. Es idempotente: reentregar no cambia nada.
+//
+// Un cambio solo de custodios o de cliente no se publica: no afecta la
+// atribución de posiciones.
+message UnidadCambiada {
+  // Identificador de la unidad en el roster. Es el `Sobre.agregado_id`.
+  string unidad_id = 1;
+  // Vehículo del catálogo que usa la unidad.
+  string vehiculo_id = 2;
+  // Si la unidad está activa. Una unidad inactiva deja de ser la vigente de su
+  // vehículo.
+  bool activa = 3;
+  google.protobuf.Timestamp cambiada_en = 4;
+}

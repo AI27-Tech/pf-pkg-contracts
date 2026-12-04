@@ -1,0 +1,46 @@
+// Evento `enlace_motive.cambiado`, publicado por `catalogos` (E2-T12, DEC-163
+// #16). Superficie AMPLIA: lleva identificadores y vigencias de configuración,
+// no posiciones ni datos personales; el criterio es el mismo que `catalogo.*` y
+// `viaje.*`. Orden por agregado = enlace_id.
+//
+// Consumidor durable: `procesamiento`, que arma su propia copia del enlace para
+// atribuir las posiciones de Motive sin llamar a `catalogos` (DEC-159 #16.13).
+// `catalogo.actualizado` no cambia: sigue siendo solo invalidación.
+syntax = "proto3";
+
+package ai27.eventos.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/AI27-Tech/pf-pkg-contracts/packages/api-client-go/eventos/ai27/eventos/v1;eventosv1";
+
+// enlace_motive.cambiado — una vigencia del enlace entre un vehículo de Motive
+// y un vehículo del catálogo se abrió o se cerró. El evento lleva la fila
+// completa, no un delta: el consumidor la guarda por `enlace_id` y no necesita
+// llamar a `catalogos`.
+//
+// Cambiar el enlace de un vehículo publica DOS eventos en la misma transacción:
+// la vigencia cerrada y la nueva, con `enlace_id` distintos. Como el orden se
+// preserva por `enlace_id` y no entre vigencias, el consumidor resuelve el
+// enlace vigente a un instante por `vigente_desde` y `vigente_hasta`, no por
+// orden de llegada. Es idempotente: reentregar vuelve a guardar la misma fila,
+// y una vigencia cerrada no se reabre.
+//
+// La unidad no viaja aquí: sale del roster (`unidad.cambiada`, DEC-163 #2).
+message EnlaceMotiveCambiado {
+  // Identificador de la vigencia. Es el `Sobre.agregado_id`.
+  string enlace_id = 1;
+  // Procedencia del vehículo externo: `motive` en este incremento.
+  string fuente = 2;
+  // Identificador del vehículo en Motive.
+  string vehicle_id = 3;
+  // Vehículo del catálogo (`catalogos.vehiculo`).
+  string vehiculo_id = 4;
+  google.protobuf.Timestamp vigente_desde = 5;
+  // Ausente mientras la vigencia sigue abierta.
+  google.protobuf.Timestamp vigente_hasta = 6;
+  // Por qué cambió la fila: `creado`, `cambiado`, `quitado` o `baja_vehiculo`
+  // (DEC-163 #8 y #10). Cadena libre, como `entidad` en `catalogo.actualizado`.
+  string causa = 7;
+  google.protobuf.Timestamp cambiado_en = 8;
+}
