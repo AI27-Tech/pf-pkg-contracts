@@ -822,7 +822,7 @@ type EnlaceMotive struct {
 
 // EnlaceMotiveEntrada Cuerpo de crear o cambiar el enlace. El vehículo del catálogo va en la ruta.
 type EnlaceMotiveEntrada struct {
-	// VehicleId Identificador del vehículo en Motive. Sin espacios en blanco; vacío o con espacios responde `400`.
+	// VehicleId Identificador del vehículo en Motive. Sin espacios en blanco; vacío o con espacios responde `400`. El servidor además rechaza los espacios Unicode (p. ej. NBSP): el `\S` de Go (RE2) y el de JS difieren, así que un valor puede pasar el `pattern` en el cliente y aun así responder `400`.
 	VehicleId string `json:"vehicle_id"`
 }
 
@@ -1969,7 +1969,7 @@ type VehiculoMotiveSinEnlazar struct {
 	// PrimeraMuestraEn Instante en UTC, RFC 3339.
 	PrimeraMuestraEn MarcaTiempo `json:"primera_muestra_en"`
 
-	// Sugerencias Vehículos del catálogo (activos y sin enlace vigente) cuyo `economico` coincide con `number`. Vacío si no hay. Con más de uno, el panel decide.
+	// Sugerencias Vehículos del catálogo (activos y sin enlace vigente) cuyo `economico` coincide con `number`. Vacío (`[]`, nunca `null`) si no hay. Con más de uno, el panel decide.
 	Sugerencias []SugerenciaEnlaceMotive `json:"sugerencias"`
 
 	// UltimaMuestraEn Instante en UTC, RFC 3339.

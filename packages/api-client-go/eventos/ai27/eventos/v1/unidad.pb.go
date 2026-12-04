@@ -37,19 +37,31 @@ const (
 // unidad vigente de un vehículo V en un instante t es la unidad cuyo estado más
 // reciente con `cambiada_en` <= t tiene `vehiculo_id` = V y `activa` = true. Si
 // dos unidades cumplen en t (el evento de la que soltó V llegó tarde, o el
-// roster fue inconsistente un lapso), gana la de `cambiada_en` más reciente.
+// roster fue inconsistente un lapso), gana la de `cambiada_en` más reciente; si
+// además empatan en `cambiada_en`, gana la de `unidad_id` mayor (orden
+// lexicográfico).
 // Con esto una muestra recibida tarde se atribuye por su `located_at`, no por
 // el roster de hoy. No hay `vehiculo_id_anterior`: la secuencia lo cubre.
-// Límite: no hay historia previa al primer evento recibido por unidad.
+// MUESTRA ANTERIOR AL PRIMER ESTADO. No hay historia previa al primer evento
+// recibido por unidad. Una muestra con `located_at` anterior al primer estado
+// conocido de la unidad queda SIN unidad: no se usa el primer estado conocido
+// ni se adivina. Las vigencias cerradas anteriores al despliegue no se
+// republican: solo viaja el estado vigente.
 //
 // IDEMPOTENCIA. El consumidor es idempotente por (`unidad_id`, `cambiada_en`):
 // reentregar o republicar un estado ya guardado no cambia nada; un estado con
 // `cambiada_en` distinto se agrega a la secuencia aunque llegue desordenado.
+// `operacion` garantiza `cambiada_en` ESTRICTAMENTE CRECIENTE por `unidad_id`
+// (dos estados de la misma unidad nunca comparten `cambiada_en`).
 //
 // ESTADO INICIAL. Al arrancar, `operacion` republica el estado vigente de cada
 // unidad CON ESTE MISMO evento y conservando su `cambiada_en` ORIGINAL (nunca
 // now()), para que una republicación no pise ni reordene un cambio real
-// posterior. `cambiada_en` no es `Sobre.ocurrido_en`: en una republicación
+// posterior. El origen de `cambiada_en` es el instante del último cambio de
+// `vehiculo_id` o de `activa` si `operacion` lo conoce; si no lo conoce, el
+// instante de la republicación inicial (única excepción a "nunca now()"), con
+// este efecto: las muestras anteriores a ese instante quedan sin unidad. Un
+// cambio solo de custodios o de cliente NO mueve `cambiada_en`. `cambiada_en` no es `Sobre.ocurrido_en`: en una republicación
 // difieren, y la vigencia se calcula con `cambiada_en`. No hace falta campo
 // para distinguir la republicación.
 //

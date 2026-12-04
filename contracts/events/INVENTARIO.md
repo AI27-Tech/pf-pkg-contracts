@@ -154,16 +154,26 @@ Reglas que este inventario materializa:
     Un PUT publica dos eventos (cierre del `enlace_id` viejo y apertura de uno
     nuevo). El consumidor resuelve en el instante t por intervalos, no por orden
     de llegada; si dos se traslapan por llegada desordenada, gana el de
-    `vigente_desde` más reciente. `causa` de toda fila: `alta`, `cambio`,
-    `quitado`, `baja_vehiculo`, `republicacion`.
+    `vigente_desde` más reciente. En un PUT, el `vigente_hasta` del enlace
+    cerrado es IGUAL al `vigente_desde` del nuevo. `causa` de toda fila: `alta`,
+    `cambio`, `quitado`, `baja_vehiculo`, `republicacion`. Una muestra anterior
+    al primer enlace del vehículo queda sin enlace.
   - **Unidad:** `procesamiento` conserva la SECUENCIA de estados por unidad. La
     unidad vigente de un vehículo en t es la unidad cuyo estado más reciente con
     `cambiada_en` <= t tiene ese `vehiculo_id` y `activa`; con dos candidatas
-    gana la de `cambiada_en` más reciente. No hay `vehiculo_id_anterior`.
+    gana la de `cambiada_en` más reciente y, si empatan, la de `unidad_id`
+    mayor (lexicográfico). `operacion` garantiza `cambiada_en` estrictamente
+    creciente por `unidad_id`. Una muestra anterior al primer estado conocido
+    queda sin unidad. No hay `vehiculo_id_anterior`.
   - **Estado inicial:** al arrancar, `catalogos` y `operacion` republican el
     estado vigente CON EL MISMO evento y conservando el `cambiado_en` /
     `cambiada_en` ORIGINAL (nunca now()). El consumidor es idempotente por
-    (agregado, `cambiado_en` / `cambiada_en`).
+    (agregado, `cambiado_en` / `cambiada_en`). Solo se republica el estado
+    vigente, no las vigencias cerradas previas al despliegue. Origen de
+    `cambiada_en` en la unidad: el último cambio de `vehiculo_id` o `activa` si
+    `operacion` lo conoce; si no, el instante de la republicación inicial
+    (única excepción a "nunca now()"), y las muestras anteriores quedan sin
+    unidad. Un cambio solo de custodios o cliente no mueve `cambiada_en`.
 
 ## Fuera del tracer (declarado, NO incluido)
 

@@ -1338,12 +1338,18 @@ export interface paths {
         get: operations["obtenerEnlaceMotiveVehiculo"];
         /**
          * Cambiar el vehículo de Motive enlazado (audiencia interna).
-         * @description Reenvía a `catalogos.cambiarEnlaceMotive`. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres. `400` si `vehicle_id` va vacío; `404` si el vehículo no existe o no tiene enlace vigente; `409` si el vehículo está `inactiva` o si el vehículo de Motive nuevo ya está enlazado a otro vehículo.
+         * @description Reenvía a `catalogos.cambiarEnlaceMotive`. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres.
+         *
+         *     El `vigente_hasta` del enlace cerrado es IGUAL al `vigente_desde` del enlace nuevo: sin hueco ni traslape.
+         *
+         *     `400` si `vehicle_id` va vacío. Precedencia de errores: `404` si el vehículo no existe; luego `409` si está `inactiva`; luego las reglas del enlace: `404` si no tiene enlace vigente y `409` si el vehículo de Motive nuevo ya está enlazado a otro vehículo.
          */
         put: operations["cambiarEnlaceMotive"];
         /**
          * Enlazar un vehículo de Motive con el vehículo, o confirmar la sugerencia (audiencia interna).
-         * @description Reenvía a `catalogos.crearEnlaceMotive`. Es la acción de confirmar una sugerencia y también la de elegir el vehículo a mano. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres. `400` si `vehicle_id` va vacío; `404` si el vehículo no existe; `409` si el vehículo del catálogo está `inactiva` (dado de baja; al reactivarlo hay que crear el enlace de nuevo), si ya tiene enlace vigente o si ese vehículo de Motive ya está enlazado a otro. `vehicle_id` no admite espacios en blanco.
+         * @description Reenvía a `catalogos.crearEnlaceMotive`. Es la acción de confirmar una sugerencia y también la de elegir el vehículo a mano. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres.
+         *
+         *     `400` si `vehicle_id` va vacío; `vehicle_id` no admite espacios en blanco. Precedencia de errores: `404` si el vehículo no existe; luego `409` si está `inactiva` (dado de baja; al reactivarlo hay que crear el enlace de nuevo); luego las reglas del enlace, que responden `409`: ya tiene enlace vigente o ese vehículo de Motive ya está enlazado a otro.
          */
         post: operations["crearEnlaceMotive"];
         /**
@@ -1366,6 +1372,7 @@ export interface paths {
         /**
          * Listar los enlaces de vehículos de Motive (audiencia interna).
          * @description Reenvía a `catalogos.listarEnlacesMotive`: paginada por cursor, solo las vigencias abiertas por defecto (`solo_vigentes=false` incluye las cerradas). Solo audiencia Interno; leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3), y el resto de los roles internos y el Cliente reciben `403`.
+         *     El orden es estable por `enlace_id` ascendente y el cursor es por `enlace_id`. El cursor solo vale con el mismo valor de `solo_vigentes` con que se obtuvo: no se debe cambiar entre páginas. Con `solo_vigentes=true`, una vigencia que se cierra entre páginas sale del recorrido.
          */
         get: operations["listarEnlacesMotive"];
         put?: never;
@@ -1385,7 +1392,9 @@ export interface paths {
         };
         /**
          * Listar los vehículos de Motive sin enlazar, con sugerencias por económico (audiencia interna).
-         * @description Reenvía a `procesamiento.listarVehiculosMotiveSinEnlazar` y agrega a cada elemento `sugerencias`: los vehículos del catálogo cuyo `economico` coincide con el `number` de Motive (DEC-163 #5). Es un arreglo porque el económico puede repetirse en el catálogo: no se pierde ninguna coincidencia y la persona decide. Vacío si no hay coincidencia o el elemento no trae `number`; entonces elige el vehículo a mano. Solo se sugieren vehículos `activa` y sin enlace vigente, porque confirmar sobre otro respondería `409`; para saberlo `bff` usa `listarVehiculos` y `listarEnlacesMotive`, sin consultar vehículo por vehículo. No se compara VIN (DEC-163 #6). La regla de comparación la define `bff`, no este contrato: por defecto, sin distinguir mayúsculas y sin espacios en los extremos, y puede cambiar sin versionar el contrato. El «sin enlazar» lo calcula `procesamiento` con su copia del enlace vigente, no `bff`; el orden es por `vehicle_id` ascendente y el cursor es por `vehicle_id`. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres.
+         * @description Reenvía a `procesamiento.listarVehiculosMotiveSinEnlazar` y agrega a cada elemento `sugerencias`: los vehículos del catálogo cuyo `economico` coincide con el `number` de Motive (DEC-163 #5). Es un arreglo porque el económico puede repetirse en el catálogo: no se pierde ninguna coincidencia y la persona decide. Vacío si no hay coincidencia o el elemento no trae `number`; entonces elige el vehículo a mano. Solo se sugieren vehículos `activa` y sin enlace vigente, porque confirmar sobre otro respondería `409`; para saberlo `bff` usa `listarVehiculos` y `listarEnlacesMotive`, sin consultar vehículo por vehículo. No se compara VIN (DEC-163 #6). La regla de comparación la define `bff`, no este contrato: por defecto, sin distinguir mayúsculas y sin espacios en los extremos, y puede cambiar sin versionar el contrato. El «sin enlazar» lo calcula `procesamiento` con su copia del enlace vigente, no `bff`; el orden es por `vehicle_id` ascendente y el cursor es por `vehicle_id`. `sugerencias` siempre es un arreglo: el servicio devuelve `[]` y nunca `null`.
+         *
+         *     Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres.
          */
         get: operations["listarVehiculosMotiveSinEnlazar"];
         put?: never;
@@ -2578,7 +2587,7 @@ export interface components {
         };
         /** @description Cuerpo de crear o cambiar el enlace. El vehículo del catálogo va en la ruta. */
         EnlaceMotiveEntrada: {
-            /** @description Identificador del vehículo en Motive. Sin espacios en blanco; vacío o con espacios responde `400`. */
+            /** @description Identificador del vehículo en Motive. Sin espacios en blanco; vacío o con espacios responde `400`. El servidor además rechaza los espacios Unicode (p. ej. NBSP): el `\S` de Go (RE2) y el de JS difieren, así que un valor puede pasar el `pattern` en el cliente y aun así responder `400`. */
             vehicle_id: string;
         };
         EnlaceMotiveVehiculo: {
@@ -2606,7 +2615,7 @@ export interface components {
             vin?: string | null;
             primera_muestra_en: components["schemas"]["MarcaTiempo"];
             ultima_muestra_en: components["schemas"]["MarcaTiempo"];
-            /** @description Vehículos del catálogo (activos y sin enlace vigente) cuyo `economico` coincide con `number`. Vacío si no hay. Con más de uno, el panel decide. */
+            /** @description Vehículos del catálogo (activos y sin enlace vigente) cuyo `economico` coincide con `number`. Vacío (`[]`, nunca `null`) si no hay. Con más de uno, el panel decide. */
             sugerencias: components["schemas"]["SugerenciaEnlaceMotive"][];
         };
         PaginaVehiculosMotiveSinEnlazar: {

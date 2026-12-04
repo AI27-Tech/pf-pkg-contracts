@@ -335,7 +335,11 @@ tipos:
   # más reciente. `unidad.cambiada` se ordena por `unidad_id`; `procesamiento`
   # conserva la SECUENCIA de estados (no solo el último) y atribuye por
   # vigencia: unidad vigente en t = estado más reciente con `cambiada_en` <= t,
-  # `activa` y mismo `vehiculo_id`; en empate gana el `cambiada_en` más reciente.
+  # `activa` y mismo `vehiculo_id`; en empate gana el `cambiada_en` más reciente
+  # y, si persiste, la `unidad_id` mayor (lexicográfico). `operacion` garantiza
+  # `cambiada_en` estrictamente creciente por `unidad_id`. Una muestra anterior
+  # al primer estado (o al primer enlace) queda sin unidad (sin enlace). En un
+  # PUT, `vigente_hasta` del enlace cerrado = `vigente_desde` del nuevo.
   # Ambos se republican al arrancar con el mismo evento y su fecha ORIGINAL
   # (`cambiado_en` / `cambiada_en`), y el consumidor es idempotente por
   # (agregado, esa fecha).

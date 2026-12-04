@@ -522,13 +522,14 @@ paths:
         transacción.
 
 
-        `400` si `vehicle_id` va vacío. `404` si el vehículo del catálogo no
-        existe. `409` si el vehículo del catálogo está `inactiva` (dado de baja; al
-        reactivarlo hay que crear el enlace de nuevo), si el vehículo ya tiene
-        un enlace vigente (se cambia con `cambiarEnlaceMotive`) o si ese `vehicle_id` de Motive ya está enlazado
-        de forma vigente a OTRO vehículo: un vehículo de AI27 tiene como máximo
-        un vehículo de Motive vigente y viceversa. No se compara VIN: el
-        catálogo no lo guarda (DEC-163 #6).
+        `400` si `vehicle_id` va vacío. Precedencia de errores: `404` si el
+        vehículo del catálogo no existe; luego `409` si está `inactiva` (dado de
+        baja; al reactivarlo hay que crear el enlace de nuevo); luego las reglas
+        del enlace, que responden `409`: el vehículo ya tiene un enlace vigente
+        (se cambia con `cambiarEnlaceMotive`) o ese `vehicle_id` de Motive ya
+        está enlazado de forma vigente a OTRO vehículo. Un vehículo de AI27
+        tiene como máximo un vehículo de Motive vigente y viceversa. No se
+        compara VIN: el catálogo no lo guarda (DEC-163 #6).
       requestBody:
         required: true
         content:
@@ -554,14 +555,17 @@ paths:
         vigencia actual y abre una nueva (ambas con `causa` `cambio`) con el
         `vehicle_id` recibido, en la misma transacción. Publica
         `enlace_motive.cambiado` por cada fila que cambia (la cerrada y la
-        nueva). Si el `vehicle_id` recibido ya es el vigente, responde `200` con
-        el enlace actual y no crea vigencia ni publica evento.
+        nueva). El `vigente_hasta` del enlace cerrado es IGUAL al `vigente_desde`
+        del enlace nuevo: sin hueco ni traslape. Si el `vehicle_id` recibido ya
+        es el vigente, responde `200` con el enlace actual y no crea vigencia ni
+        publica evento.
 
 
-        `400` si `vehicle_id` va vacío. `404` si el vehículo no existe o no
-        tiene enlace vigente (para enlazarlo por primera vez, `crearEnlaceMotive`).
-        `409` si el vehículo está `inactiva` o si el `vehicle_id` nuevo ya
-        está enlazado de forma vigente a OTRO vehículo.
+        `400` si `vehicle_id` va vacío. Precedencia de errores: `404` si el
+        vehículo no existe; luego `409` si está `inactiva`; luego las reglas del
+        enlace: `404` si no tiene enlace vigente (para enlazarlo por primera vez,
+        `crearEnlaceMotive`) y `409` si el `vehicle_id` nuevo ya está enlazado de
+        forma vigente a OTRO vehículo.
       requestBody:
         required: true
         content:
@@ -612,6 +616,12 @@ paths:
         vigencias abiertas (`vigente_hasta` null); con `solo_vigentes=false`
         incluye también las cerradas. Mismos roles que el resto del enlace
         (la guarda la aplica `bff`).
+
+        El orden es estable por `enlace_id` ascendente y el cursor es por
+        `enlace_id`. El cursor solo vale con el mismo valor de `solo_vigentes`
+        con que se obtuvo: no se debe cambiar entre páginas. Con
+        `solo_vigentes=true`, una vigencia que se cierra entre páginas sale del
+        recorrido.
       parameters:
       - name: cursor
         in: query
@@ -1292,7 +1302,10 @@ components:
           pattern: '^\S+$'
           description: >-
             Identificador del vehículo en Motive. Sin espacios en blanco; vacío
-            o con espacios responde `400`.
+            o con espacios responde `400`. El servidor además rechaza los
+            espacios Unicode (p. ej. NBSP): el `\S` de Go (RE2) y el de JS
+            difieren, así que un valor puede pasar el `pattern` en el cliente y
+            aun así responder `400`.
 
     EnlaceMotiveVehiculo:
       type: object

@@ -28,6 +28,8 @@ import { Message, proto3, Timestamp } from "@bufbuild/protobuf";
  *
  * CAMBIO. Cambiar el enlace de un vehículo (PUT) publica DOS eventos en la misma
  * transacción: el cierre del `enlace_id` viejo y la apertura de uno nuevo. El
+ * `vigente_hasta` del enlace cerrado es IGUAL al `vigente_desde` del nuevo, sin
+ * hueco ni traslape. El
  * orden se preserva por `enlace_id`, no entre vigencias: el consumidor resuelve
  * el enlace de un `vehicle_id` en el instante t por intervalos, no por orden de
  * llegada. Si dos intervalos se traslapan en t porque llegó la apertura antes
@@ -43,7 +45,9 @@ import { Message, proto3, Timestamp } from "@bufbuild/protobuf";
  * enlaces CON ESTE MISMO evento (`causa` = `republicacion`) y conservando su
  * `cambiado_en` ORIGINAL (nunca now()), para que no pise un cambio real
  * posterior. `cambiado_en` no es `Sobre.ocurrido_en`: en una republicación
- * difieren.
+ * difieren. Solo se republican las vigencias abiertas: las cerradas anteriores
+ * al despliegue no existen en la copia. Una muestra con `located_at` anterior al
+ * primer enlace del vehículo queda SIN enlace: no se adivina.
  *
  * La unidad no viaja aquí: sale del roster (`unidad.cambiada`, DEC-163 #2).
  *
