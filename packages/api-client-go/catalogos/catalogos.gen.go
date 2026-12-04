@@ -264,6 +264,48 @@ type DispositivoGps struct {
 	Identificador string `json:"identificador"`
 }
 
+// EnlaceMotive Una vigencia del enlace entre un vehículo de Motive y un vehículo del catálogo (DEC-163 #13 y #14). No lleva la unidad: sale del roster (DEC-163 #2). Es dato de configuración, no de posición.
+type EnlaceMotive struct {
+	// CausaCierre Por qué se cerró: `cambio`, `quitado` o `baja_vehiculo` (los mismos valores de `causa` del evento `enlace_motive.cambiado`). null mientras la vigencia está abierta, igual que `vigente_hasta`. La vigencia es el intervalo semiabierto [`vigente_desde`, `vigente_hasta`).
+	CausaCierre *string `json:"causa_cierre"`
+
+	// Fuente Procedencia del vehículo externo; hoy siempre `motive`.
+	Fuente string `json:"fuente"`
+
+	// Id Identificador de la vigencia (es el `enlace_id` del evento).
+	Id Id `json:"id"`
+
+	// VehicleId Identificador del vehículo en Motive.
+	VehicleId string `json:"vehicle_id"`
+
+	// VehiculoId Vehículo del catálogo (`catalogos.vehiculo`) al que se enlaza.
+	VehiculoId Id `json:"vehiculo_id"`
+
+	// VigenteDesde Instante en UTC, RFC 3339.
+	VigenteDesde MarcaTiempo `json:"vigente_desde"`
+
+	// VigenteHasta Fin de la vigencia, o null si es la vigente. Mismo formato que `MarcaTiempo`.
+	VigenteHasta *time.Time `json:"vigente_hasta"`
+}
+
+// EnlaceMotiveEntrada Cuerpo de crear o cambiar el enlace. El vehículo del catálogo va en la ruta.
+type EnlaceMotiveEntrada struct {
+	// VehicleId Identificador del vehículo en Motive. Sin espacios en blanco; vacío o con espacios responde `400`. El servidor además rechaza los espacios Unicode (p. ej. NBSP): el `\S` de Go (RE2) y el de JS difieren, así que un valor puede pasar el `pattern` en el cliente y aun así responder `400`.
+	VehicleId string `json:"vehicle_id"`
+}
+
+// EnlaceMotiveVehiculo defines model for EnlaceMotiveVehiculo.
+type EnlaceMotiveVehiculo struct {
+	// Historia Vigencias cerradas, de la más reciente a la más antigua. Sin paginar.
+	Historia []EnlaceMotive `json:"historia"`
+
+	// VehiculoId Identificador único (UUID). Nunca un correlativo expuesto.
+	VehiculoId Id `json:"vehiculo_id"`
+
+	// Vigente Vigencia abierta, o null si el vehículo está sin enlazar.
+	Vigente *EnlaceMotive `json:"vigente"`
+}
+
 // Error defines model for Error.
 type Error struct {
 	// Codigo Código de máquina, estable y en snake_case. Los consumidores ramifican sobre este valor, no sobre `mensaje`.
@@ -297,6 +339,13 @@ type PaginaCustodios struct {
 	// CursorSiguiente Opcional; mismo formato que `Cursor`. null si no aplica.
 	CursorSiguiente *string    `json:"cursor_siguiente"`
 	Items           []Custodio `json:"items"`
+}
+
+// PaginaEnlacesMotive defines model for PaginaEnlacesMotive.
+type PaginaEnlacesMotive struct {
+	// CursorSiguiente Opcional; mismo formato que `Cursor`. null si no hay más.
+	CursorSiguiente *string        `json:"cursor_siguiente"`
+	Items           []EnlaceMotive `json:"items"`
 }
 
 // PaginaGps defines model for PaginaGps.
@@ -520,6 +569,14 @@ type AptitudCustodioParams struct {
 	ClienteId Id `form:"cliente_id" json:"cliente_id"`
 }
 
+// ListarEnlacesMotiveParams defines parameters for ListarEnlacesMotive.
+type ListarEnlacesMotiveParams struct {
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// SoloVigentes Si es `true` (por defecto), solo las vigencias abiertas.
+	SoloVigentes *bool `form:"solo_vigentes,omitempty" json:"solo_vigentes,omitempty"`
+}
+
 // ListarGpsParams defines parameters for ListarGps.
 type ListarGpsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -588,6 +645,12 @@ type CrearVehiculoJSONRequestBody = VehiculoEntrada
 
 // ActualizarVehiculoJSONRequestBody defines body for ActualizarVehiculo for application/json ContentType.
 type ActualizarVehiculoJSONRequestBody = VehiculoCambios
+
+// CrearEnlaceMotiveJSONRequestBody defines body for CrearEnlaceMotive for application/json ContentType.
+type CrearEnlaceMotiveJSONRequestBody = EnlaceMotiveEntrada
+
+// CambiarEnlaceMotiveJSONRequestBody defines body for CambiarEnlaceMotive for application/json ContentType.
+type CambiarEnlaceMotiveJSONRequestBody = EnlaceMotiveEntrada
 
 // RequestEditorFn  is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -723,6 +786,9 @@ type ClientInterface interface {
 	// AptitudCustodio request
 	AptitudCustodio(ctx context.Context, id Id, params *AptitudCustodioParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListarEnlacesMotive request
+	ListarEnlacesMotive(ctx context.Context, params *ListarEnlacesMotiveParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListarGps request
 	ListarGps(ctx context.Context, params *ListarGpsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -765,6 +831,22 @@ type ClientInterface interface {
 
 	// AptitudVehiculo request
 	AptitudVehiculo(ctx context.Context, id Id, params *AptitudVehiculoParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// QuitarEnlaceMotive request
+	QuitarEnlaceMotive(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ObtenerEnlaceMotiveVehiculo request
+	ObtenerEnlaceMotiveVehiculo(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CrearEnlaceMotiveWithBody request with any body
+	CrearEnlaceMotiveWithBody(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CrearEnlaceMotive(ctx context.Context, id Id, body CrearEnlaceMotiveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CambiarEnlaceMotiveWithBody request with any body
+	CambiarEnlaceMotiveWithBody(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CambiarEnlaceMotive(ctx context.Context, id Id, body CambiarEnlaceMotiveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 func (c *Client) ListarValoresCatalogo(ctx context.Context, tipo TipoCatalogo, params *ListarValoresCatalogoParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1043,6 +1125,18 @@ func (c *Client) AptitudCustodio(ctx context.Context, id Id, params *AptitudCust
 	return c.Client.Do(req)
 }
 
+func (c *Client) ListarEnlacesMotive(ctx context.Context, params *ListarEnlacesMotiveParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListarEnlacesMotiveRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) ListarGps(ctx context.Context, params *ListarGpsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListarGpsRequest(c.Server, params)
 	if err != nil {
@@ -1225,6 +1319,78 @@ func (c *Client) ActualizarVehiculo(ctx context.Context, id Id, body ActualizarV
 
 func (c *Client) AptitudVehiculo(ctx context.Context, id Id, params *AptitudVehiculoParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAptitudVehiculoRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) QuitarEnlaceMotive(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewQuitarEnlaceMotiveRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ObtenerEnlaceMotiveVehiculo(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewObtenerEnlaceMotiveVehiculoRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CrearEnlaceMotiveWithBody(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCrearEnlaceMotiveRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CrearEnlaceMotive(ctx context.Context, id Id, body CrearEnlaceMotiveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCrearEnlaceMotiveRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CambiarEnlaceMotiveWithBody(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCambiarEnlaceMotiveRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) CambiarEnlaceMotive(ctx context.Context, id Id, body CambiarEnlaceMotiveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCambiarEnlaceMotiveRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1988,6 +2154,71 @@ func NewAptitudCustodioRequest(server string, id Id, params *AptitudCustodioPara
 	return req, nil
 }
 
+// NewListarEnlacesMotiveRequest generates requests for ListarEnlacesMotive
+func NewListarEnlacesMotiveRequest(server string, params *ListarEnlacesMotiveParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/enlaces-motive")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "cursor", runtime.ParamLocationQuery, *params.Cursor); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.SoloVigentes != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "solo_vigentes", runtime.ParamLocationQuery, *params.SoloVigentes); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListarGpsRequest generates requests for ListarGps
 func NewListarGpsRequest(server string, params *ListarGpsParams) (*http.Request, error) {
 	var err error
@@ -2507,6 +2738,168 @@ func NewAptitudVehiculoRequest(server string, id Id, params *AptitudVehiculoPara
 	return req, nil
 }
 
+// NewQuitarEnlaceMotiveRequest generates requests for QuitarEnlaceMotive
+func NewQuitarEnlaceMotiveRequest(server string, id Id) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/vehiculos/%s/enlace-motive", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewObtenerEnlaceMotiveVehiculoRequest generates requests for ObtenerEnlaceMotiveVehiculo
+func NewObtenerEnlaceMotiveVehiculoRequest(server string, id Id) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/vehiculos/%s/enlace-motive", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCrearEnlaceMotiveRequest calls the generic CrearEnlaceMotive builder with application/json body
+func NewCrearEnlaceMotiveRequest(server string, id Id, body CrearEnlaceMotiveJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCrearEnlaceMotiveRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewCrearEnlaceMotiveRequestWithBody generates requests for CrearEnlaceMotive with any type of body
+func NewCrearEnlaceMotiveRequestWithBody(server string, id Id, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/vehiculos/%s/enlace-motive", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCambiarEnlaceMotiveRequest calls the generic CambiarEnlaceMotive builder with application/json body
+func NewCambiarEnlaceMotiveRequest(server string, id Id, body CambiarEnlaceMotiveJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCambiarEnlaceMotiveRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewCambiarEnlaceMotiveRequestWithBody generates requests for CambiarEnlaceMotive with any type of body
+func NewCambiarEnlaceMotiveRequestWithBody(server string, id Id, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/vehiculos/%s/enlace-motive", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -2611,6 +3004,9 @@ type ClientWithResponsesInterface interface {
 	// AptitudCustodioWithResponse request
 	AptitudCustodioWithResponse(ctx context.Context, id Id, params *AptitudCustodioParams, reqEditors ...RequestEditorFn) (*AptitudCustodioResponse, error)
 
+	// ListarEnlacesMotiveWithResponse request
+	ListarEnlacesMotiveWithResponse(ctx context.Context, params *ListarEnlacesMotiveParams, reqEditors ...RequestEditorFn) (*ListarEnlacesMotiveResponse, error)
+
 	// ListarGpsWithResponse request
 	ListarGpsWithResponse(ctx context.Context, params *ListarGpsParams, reqEditors ...RequestEditorFn) (*ListarGpsResponse, error)
 
@@ -2653,6 +3049,22 @@ type ClientWithResponsesInterface interface {
 
 	// AptitudVehiculoWithResponse request
 	AptitudVehiculoWithResponse(ctx context.Context, id Id, params *AptitudVehiculoParams, reqEditors ...RequestEditorFn) (*AptitudVehiculoResponse, error)
+
+	// QuitarEnlaceMotiveWithResponse request
+	QuitarEnlaceMotiveWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*QuitarEnlaceMotiveResponse, error)
+
+	// ObtenerEnlaceMotiveVehiculoWithResponse request
+	ObtenerEnlaceMotiveVehiculoWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*ObtenerEnlaceMotiveVehiculoResponse, error)
+
+	// CrearEnlaceMotiveWithBodyWithResponse request with any body
+	CrearEnlaceMotiveWithBodyWithResponse(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CrearEnlaceMotiveResponse, error)
+
+	CrearEnlaceMotiveWithResponse(ctx context.Context, id Id, body CrearEnlaceMotiveJSONRequestBody, reqEditors ...RequestEditorFn) (*CrearEnlaceMotiveResponse, error)
+
+	// CambiarEnlaceMotiveWithBodyWithResponse request with any body
+	CambiarEnlaceMotiveWithBodyWithResponse(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CambiarEnlaceMotiveResponse, error)
+
+	CambiarEnlaceMotiveWithResponse(ctx context.Context, id Id, body CambiarEnlaceMotiveJSONRequestBody, reqEditors ...RequestEditorFn) (*CambiarEnlaceMotiveResponse, error)
 }
 
 type ListarValoresCatalogoResponse struct {
@@ -3036,6 +3448,31 @@ func (r AptitudCustodioResponse) StatusCode() int {
 	return 0
 }
 
+type ListarEnlacesMotiveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *PaginaEnlacesMotive
+	JSON400      *SolicitudInvalida
+	JSON401      *NoAutorizado
+	JSON403      *Prohibido
+}
+
+// Status returns HTTPResponse.Status
+func (r ListarEnlacesMotiveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListarEnlacesMotiveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ListarGpsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -3310,6 +3747,109 @@ func (r AptitudVehiculoResponse) StatusCode() int {
 	return 0
 }
 
+type QuitarEnlaceMotiveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON401      *NoAutorizado
+	JSON403      *Prohibido
+	JSON404      *NoEncontrado
+}
+
+// Status returns HTTPResponse.Status
+func (r QuitarEnlaceMotiveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r QuitarEnlaceMotiveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ObtenerEnlaceMotiveVehiculoResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *EnlaceMotiveVehiculo
+	JSON401      *NoAutorizado
+	JSON403      *Prohibido
+	JSON404      *NoEncontrado
+}
+
+// Status returns HTTPResponse.Status
+func (r ObtenerEnlaceMotiveVehiculoResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ObtenerEnlaceMotiveVehiculoResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CrearEnlaceMotiveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON201      *EnlaceMotive
+	JSON400      *SolicitudInvalida
+	JSON401      *NoAutorizado
+	JSON403      *Prohibido
+	JSON404      *NoEncontrado
+	JSON409      *Conflicto
+}
+
+// Status returns HTTPResponse.Status
+func (r CrearEnlaceMotiveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CrearEnlaceMotiveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type CambiarEnlaceMotiveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *EnlaceMotive
+	JSON400      *SolicitudInvalida
+	JSON401      *NoAutorizado
+	JSON403      *Prohibido
+	JSON404      *NoEncontrado
+	JSON409      *Conflicto
+}
+
+// Status returns HTTPResponse.Status
+func (r CambiarEnlaceMotiveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CambiarEnlaceMotiveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 // ListarValoresCatalogoWithResponse request returning *ListarValoresCatalogoResponse
 func (c *ClientWithResponses) ListarValoresCatalogoWithResponse(ctx context.Context, tipo TipoCatalogo, params *ListarValoresCatalogoParams, reqEditors ...RequestEditorFn) (*ListarValoresCatalogoResponse, error) {
 	rsp, err := c.ListarValoresCatalogo(ctx, tipo, params, reqEditors...)
@@ -3509,6 +4049,15 @@ func (c *ClientWithResponses) AptitudCustodioWithResponse(ctx context.Context, i
 	return ParseAptitudCustodioResponse(rsp)
 }
 
+// ListarEnlacesMotiveWithResponse request returning *ListarEnlacesMotiveResponse
+func (c *ClientWithResponses) ListarEnlacesMotiveWithResponse(ctx context.Context, params *ListarEnlacesMotiveParams, reqEditors ...RequestEditorFn) (*ListarEnlacesMotiveResponse, error) {
+	rsp, err := c.ListarEnlacesMotive(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListarEnlacesMotiveResponse(rsp)
+}
+
 // ListarGpsWithResponse request returning *ListarGpsResponse
 func (c *ClientWithResponses) ListarGpsWithResponse(ctx context.Context, params *ListarGpsParams, reqEditors ...RequestEditorFn) (*ListarGpsResponse, error) {
 	rsp, err := c.ListarGps(ctx, params, reqEditors...)
@@ -3646,6 +4195,58 @@ func (c *ClientWithResponses) AptitudVehiculoWithResponse(ctx context.Context, i
 		return nil, err
 	}
 	return ParseAptitudVehiculoResponse(rsp)
+}
+
+// QuitarEnlaceMotiveWithResponse request returning *QuitarEnlaceMotiveResponse
+func (c *ClientWithResponses) QuitarEnlaceMotiveWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*QuitarEnlaceMotiveResponse, error) {
+	rsp, err := c.QuitarEnlaceMotive(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseQuitarEnlaceMotiveResponse(rsp)
+}
+
+// ObtenerEnlaceMotiveVehiculoWithResponse request returning *ObtenerEnlaceMotiveVehiculoResponse
+func (c *ClientWithResponses) ObtenerEnlaceMotiveVehiculoWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*ObtenerEnlaceMotiveVehiculoResponse, error) {
+	rsp, err := c.ObtenerEnlaceMotiveVehiculo(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseObtenerEnlaceMotiveVehiculoResponse(rsp)
+}
+
+// CrearEnlaceMotiveWithBodyWithResponse request with arbitrary body returning *CrearEnlaceMotiveResponse
+func (c *ClientWithResponses) CrearEnlaceMotiveWithBodyWithResponse(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CrearEnlaceMotiveResponse, error) {
+	rsp, err := c.CrearEnlaceMotiveWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCrearEnlaceMotiveResponse(rsp)
+}
+
+func (c *ClientWithResponses) CrearEnlaceMotiveWithResponse(ctx context.Context, id Id, body CrearEnlaceMotiveJSONRequestBody, reqEditors ...RequestEditorFn) (*CrearEnlaceMotiveResponse, error) {
+	rsp, err := c.CrearEnlaceMotive(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCrearEnlaceMotiveResponse(rsp)
+}
+
+// CambiarEnlaceMotiveWithBodyWithResponse request with arbitrary body returning *CambiarEnlaceMotiveResponse
+func (c *ClientWithResponses) CambiarEnlaceMotiveWithBodyWithResponse(ctx context.Context, id Id, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CambiarEnlaceMotiveResponse, error) {
+	rsp, err := c.CambiarEnlaceMotiveWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCambiarEnlaceMotiveResponse(rsp)
+}
+
+func (c *ClientWithResponses) CambiarEnlaceMotiveWithResponse(ctx context.Context, id Id, body CambiarEnlaceMotiveJSONRequestBody, reqEditors ...RequestEditorFn) (*CambiarEnlaceMotiveResponse, error) {
+	rsp, err := c.CambiarEnlaceMotive(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCambiarEnlaceMotiveResponse(rsp)
 }
 
 // ParseListarValoresCatalogoResponse parses an HTTP response from a ListarValoresCatalogoWithResponse call
@@ -4395,6 +4996,53 @@ func ParseAptitudCustodioResponse(rsp *http.Response) (*AptitudCustodioResponse,
 	return response, nil
 }
 
+// ParseListarEnlacesMotiveResponse parses an HTTP response from a ListarEnlacesMotiveWithResponse call
+func ParseListarEnlacesMotiveResponse(rsp *http.Response) (*ListarEnlacesMotiveResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListarEnlacesMotiveResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PaginaEnlacesMotive
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SolicitudInvalida
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest NoAutorizado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Prohibido
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListarGpsResponse parses an HTTP response from a ListarGpsWithResponse call
 func ParseListarGpsResponse(rsp *http.Response) (*ListarGpsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -4899,6 +5547,215 @@ func ParseAptitudVehiculoResponse(rsp *http.Response) (*AptitudVehiculoResponse,
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseQuitarEnlaceMotiveResponse parses an HTTP response from a QuitarEnlaceMotiveWithResponse call
+func ParseQuitarEnlaceMotiveResponse(rsp *http.Response) (*QuitarEnlaceMotiveResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &QuitarEnlaceMotiveResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest NoAutorizado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Prohibido
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NoEncontrado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseObtenerEnlaceMotiveVehiculoResponse parses an HTTP response from a ObtenerEnlaceMotiveVehiculoWithResponse call
+func ParseObtenerEnlaceMotiveVehiculoResponse(rsp *http.Response) (*ObtenerEnlaceMotiveVehiculoResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ObtenerEnlaceMotiveVehiculoResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EnlaceMotiveVehiculo
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest NoAutorizado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Prohibido
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NoEncontrado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCrearEnlaceMotiveResponse parses an HTTP response from a CrearEnlaceMotiveWithResponse call
+func ParseCrearEnlaceMotiveResponse(rsp *http.Response) (*CrearEnlaceMotiveResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CrearEnlaceMotiveResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest EnlaceMotive
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SolicitudInvalida
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest NoAutorizado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Prohibido
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NoEncontrado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflicto
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCambiarEnlaceMotiveResponse parses an HTTP response from a CambiarEnlaceMotiveWithResponse call
+func ParseCambiarEnlaceMotiveResponse(rsp *http.Response) (*CambiarEnlaceMotiveResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CambiarEnlaceMotiveResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EnlaceMotive
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SolicitudInvalida
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest NoAutorizado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Prohibido
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NoEncontrado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflicto
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 

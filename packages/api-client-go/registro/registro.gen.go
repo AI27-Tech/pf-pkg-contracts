@@ -331,6 +331,22 @@ var Tipos = []TipoEvento{
 		Agregado:             "unidad_id si existe, si no fuente + vehicle_id",
 		Sensibilidad:         SensibilidadRestringida,
 	},
+	{
+		Tipo:                 "enlace_motive.cambiado",
+		Version:              1,
+		Productor:            "catalogos",
+		ConsumidoresDurables: []string{"procesamiento"},
+		Agregado:             "enlace_id",
+		Sensibilidad:         SensibilidadAmplia,
+	},
+	{
+		Tipo:                 "unidad.cambiada",
+		Version:              1,
+		Productor:            "operacion",
+		ConsumidoresDurables: []string{"procesamiento"},
+		Agregado:             "unidad_id",
+		Sensibilidad:         SensibilidadAmplia,
+	},
 }
 
 // PorTipo indexa el registro por nombre de tipo.
