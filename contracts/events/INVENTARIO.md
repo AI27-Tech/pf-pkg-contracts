@@ -149,11 +149,21 @@ Reglas que este inventario materializa:
   vehículo); `operacion` publica `unidad.cambiada` al crear o cambiar el
   vehículo o el `activa` de una unidad. `procesamiento` es consumidor durable de
   ambos. Superficie **amplia**: llevan identificadores y vigencias de
-  configuración, no posición. `enlace_motive.cambiado` se ordena por `enlace_id`
-  y el consumidor resuelve el enlace vigente por `vigente_desde`/`vigente_hasta`,
-  no por orden de llegada; `unidad.cambiada` se ordena por `unidad_id` y gana
-  `cambiada_en` más reciente. Ambos son idempotentes. `catalogo.actualizado` no
-  cambia.
+  configuración, no posición. `catalogo.actualizado` no cambia.
+  - **Enlace:** vigencia = intervalo semiabierto `[vigente_desde, vigente_hasta)`.
+    Un PUT publica dos eventos (cierre del `enlace_id` viejo y apertura de uno
+    nuevo). El consumidor resuelve en el instante t por intervalos, no por orden
+    de llegada; si dos se traslapan por llegada desordenada, gana el de
+    `vigente_desde` más reciente. `causa` de toda fila: `alta`, `cambio`,
+    `quitado`, `baja_vehiculo`, `republicacion`.
+  - **Unidad:** `procesamiento` conserva la SECUENCIA de estados por unidad. La
+    unidad vigente de un vehículo en t es la unidad cuyo estado más reciente con
+    `cambiada_en` <= t tiene ese `vehiculo_id` y `activa`; con dos candidatas
+    gana la de `cambiada_en` más reciente. No hay `vehiculo_id_anterior`.
+  - **Estado inicial:** al arrancar, `catalogos` y `operacion` republican el
+    estado vigente CON EL MISMO evento y conservando el `cambiado_en` /
+    `cambiada_en` ORIGINAL (nunca now()). El consumidor es idempotente por
+    (agregado, `cambiado_en` / `cambiada_en`).
 
 ## Fuera del tracer (declarado, NO incluido)
 

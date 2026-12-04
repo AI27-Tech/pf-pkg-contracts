@@ -39,7 +39,7 @@ export interface paths {
         };
         /**
          * Listar los vehículos de Motive vistos que no tienen enlace vigente.
-         * @description Devuelve cada `vehicle_id` de Motive del que `tracking` recibió al menos una muestra y que no tiene un enlace vigente con un vehículo del catálogo, con su número económico (`number`), su `vin` si Motive lo trae y la primera y la última muestra recibidas. Paginada por cursor; orden por `ultima_muestra_en` descendente.
+         * @description Devuelve cada `vehicle_id` de Motive del que `tracking` recibió al menos una muestra y que no tiene un enlace vigente con un vehículo del catálogo, con su número económico (`number`), su `vin` si Motive lo trae y la primera y la última muestra recibidas. Lo calcula `procesamiento` con su propia copia del enlace vigente (arma de `enlace_motive.cambiado`); `bff` no lo deduce consultando `catalogos`. Paginada por cursor, con orden estable por `vehicle_id` ascendente y cursor por `vehicle_id`; `ultima_muestra_en` es solo un dato y no ordena.
          *
          *     Solo audiencia Interna: cualquier otra audiencia recibe `403`. Servicio a servicio, `bff` es el único consumidor y decide el rol; en `bff` la leen `administrador`, `coordinador` y `jefe_operativo`, los mismos que enlazan (DEC-163 #3), y el resto de los roles internos recibe `403`. Expone `vehicle_id`, `number` y `vin`, que `listarPosicionesViaje` nunca expone: por eso no se reutiliza esa operación. No devuelve posiciones.
          */

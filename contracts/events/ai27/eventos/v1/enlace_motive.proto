@@ -19,12 +19,29 @@ option go_package = "github.com/AI27-Tech/pf-pkg-contracts/packages/api-client-g
 // completa, no un delta: el consumidor la guarda por `enlace_id` y no necesita
 // llamar a `catalogos`.
 //
-// Cambiar el enlace de un vehículo publica DOS eventos en la misma transacción:
-// la vigencia cerrada y la nueva, con `enlace_id` distintos. Como el orden se
-// preserva por `enlace_id` y no entre vigencias, el consumidor resuelve el
-// enlace vigente a un instante por `vigente_desde` y `vigente_hasta`, no por
-// orden de llegada. Es idempotente: reentregar vuelve a guardar la misma fila,
-// y una vigencia cerrada no se reabre.
+// INTERVALO. La vigencia es el intervalo semiabierto [`vigente_desde`,
+// `vigente_hasta`): incluye el inicio y excluye el fin; sin `vigente_hasta`
+// sigue abierta. El consumidor atribuye una muestra por su `located_at`, no por
+// `received_at`.
+//
+// CAMBIO. Cambiar el enlace de un vehículo (PUT) publica DOS eventos en la misma
+// transacción: el cierre del `enlace_id` viejo y la apertura de uno nuevo. El
+// orden se preserva por `enlace_id`, no entre vigencias: el consumidor resuelve
+// el enlace de un `vehicle_id` en el instante t por intervalos, no por orden de
+// llegada. Si dos intervalos se traslapan en t porque llegó la apertura antes
+// que el cierre, gana el de `vigente_desde` más reciente.
+//
+// IDEMPOTENCIA. El consumidor guarda una fila por `enlace_id` y es idempotente
+// por (`enlace_id`, `cambiado_en`): conserva la de `cambiado_en` más reciente,
+// reentregar o republicar la misma no cambia nada, y una vigencia cerrada no se
+// reabre (una fila abierta con `cambiado_en` más viejo que la cerrada se
+// descarta).
+//
+// ESTADO INICIAL. Al arrancar, `catalogos` republica el estado vigente de los
+// enlaces CON ESTE MISMO evento (`causa` = `republicacion`) y conservando su
+// `cambiado_en` ORIGINAL (nunca now()), para que no pise un cambio real
+// posterior. `cambiado_en` no es `Sobre.ocurrido_en`: en una republicación
+// difieren.
 //
 // La unidad no viaja aquí: sale del roster (`unidad.cambiada`, DEC-163 #2).
 message EnlaceMotiveCambiado {
@@ -39,8 +56,12 @@ message EnlaceMotiveCambiado {
   google.protobuf.Timestamp vigente_desde = 5;
   // Ausente mientras la vigencia sigue abierta.
   google.protobuf.Timestamp vigente_hasta = 6;
-  // Por qué cambió la fila: `creado`, `cambiado`, `quitado` o `baja_vehiculo`
-  // (DEC-163 #8 y #10). Cadena libre, como `entidad` en `catalogo.actualizado`.
+  // Por qué cambió la fila (DEC-163 #8 y #10). Vale para toda fila, de apertura
+  // o de cierre: `alta` (primer enlace del vehículo), `cambio` (el PUT: cierra
+  // la vigencia vieja y abre la nueva), `quitado` (el DELETE), `baja_vehiculo`
+  // (el vehículo pasó a `inactiva`) y `republicacion` (estado inicial al
+  // arrancar). Cadena libre, como `entidad` en `catalogo.actualizado`.
   string causa = 7;
+  // Instante del cambio de esta fila. En una republicación es el original.
   google.protobuf.Timestamp cambiado_en = 8;
 }

@@ -1338,19 +1338,39 @@ export interface paths {
         get: operations["obtenerEnlaceMotiveVehiculo"];
         /**
          * Cambiar el vehículo de Motive enlazado (audiencia interna).
-         * @description Reenvía a `catalogos.cambiarEnlaceMotive`. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres. `400` si `vehicle_id` va vacío; `404` si el vehículo no existe o no tiene enlace vigente; `409` si el vehículo de Motive nuevo ya está enlazado a otro vehículo.
+         * @description Reenvía a `catalogos.cambiarEnlaceMotive`. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres. `400` si `vehicle_id` va vacío; `404` si el vehículo no existe o no tiene enlace vigente; `409` si el vehículo está `inactiva` o si el vehículo de Motive nuevo ya está enlazado a otro vehículo.
          */
         put: operations["cambiarEnlaceMotive"];
         /**
          * Enlazar un vehículo de Motive con el vehículo, o confirmar la sugerencia (audiencia interna).
-         * @description Reenvía a `catalogos.crearEnlaceMotive`. Es la acción de confirmar una sugerencia y también la de elegir el vehículo a mano. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres. `400` si `vehicle_id` va vacío; `404` si el vehículo no existe; `409` si el vehículo ya tiene enlace vigente o si ese vehículo de Motive ya está enlazado a otro.
+         * @description Reenvía a `catalogos.crearEnlaceMotive`. Es la acción de confirmar una sugerencia y también la de elegir el vehículo a mano. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres. `400` si `vehicle_id` va vacío; `404` si el vehículo no existe; `409` si el vehículo del catálogo está `inactiva` (dado de baja; al reactivarlo hay que crear el enlace de nuevo), si ya tiene enlace vigente o si ese vehículo de Motive ya está enlazado a otro. `vehicle_id` no admite espacios en blanco.
          */
         post: operations["crearEnlaceMotive"];
         /**
          * Quitar el enlace del vehículo (audiencia interna).
-         * @description Reenvía a `catalogos.quitarEnlaceMotive`. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres. `404` si el vehículo no existe o no tiene enlace vigente.
+         * @description Reenvía a `catalogos.quitarEnlaceMotive`. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres. `404` si el vehículo no existe o no tiene enlace vigente. Reactivar un vehículo dado de baja no restituye el enlace que la baja cerró.
          */
         delete: operations["quitarEnlaceMotive"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/enlaces-motive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar los enlaces de vehículos de Motive (audiencia interna).
+         * @description Reenvía a `catalogos.listarEnlacesMotive`: paginada por cursor, solo las vigencias abiertas por defecto (`solo_vigentes=false` incluye las cerradas). Solo audiencia Interno; leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3), y el resto de los roles internos y el Cliente reciben `403`.
+         */
+        get: operations["listarEnlacesMotive"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1364,8 +1384,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Listar los vehículos de Motive sin enlazar, con sugerencia por económico (audiencia interna).
-         * @description Reenvía a `procesamiento.listarVehiculosMotiveSinEnlazar` y agrega a cada elemento la `sugerencia`: el vehículo del catálogo cuyo `economico` coincide con el `number` de Motive (DEC-163 #5). Solo se sugiere un vehículo sin enlace vigente, porque confirmar sobre uno enlazado respondería `409`. Sin coincidencia, o sin `number`, `sugerencia` es null y la persona elige el vehículo a mano. No se compara VIN (DEC-163 #6). La regla exacta de coincidencia (mayúsculas, espacios) no está definida y es un pendiente. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres.
+         * Listar los vehículos de Motive sin enlazar, con sugerencias por económico (audiencia interna).
+         * @description Reenvía a `procesamiento.listarVehiculosMotiveSinEnlazar` y agrega a cada elemento `sugerencias`: los vehículos del catálogo cuyo `economico` coincide con el `number` de Motive (DEC-163 #5). Es un arreglo porque el económico puede repetirse en el catálogo: no se pierde ninguna coincidencia y la persona decide. Vacío si no hay coincidencia o el elemento no trae `number`; entonces elige el vehículo a mano. Solo se sugieren vehículos `activa` y sin enlace vigente, porque confirmar sobre otro respondería `409`; para saberlo `bff` usa `listarVehiculos` y `listarEnlacesMotive`, sin consultar vehículo por vehículo. No se compara VIN (DEC-163 #6). La regla de comparación la define `bff`, no este contrato: por defecto, sin distinguir mayúsculas y sin espacios en los extremos, y puede cambiar sin versionar el contrato. El «sin enlazar» lo calcula `procesamiento` con su copia del enlace vigente, no `bff`; el orden es por `vehicle_id` ascendente y el cursor es por `vehicle_id`. Solo audiencia Interno. Crean, cambian, quitan y leen `administrador`, `coordinador` y `jefe_operativo` (DEC-163 #3); el resto de los roles internos y el Cliente reciben `403` antes de consultar el recurso, así que un rol sin permiso no distingue si existe. La lectura por otros roles internos es un pendiente de DEC-163: hasta que se decida, queda restringida a esos tres.
          */
         get: operations["listarVehiculosMotiveSinEnlazar"];
         put?: never;
@@ -2548,12 +2568,17 @@ export interface components {
              * @description Fin de la vigencia, o null si es la vigente. Mismo formato que `MarcaTiempo`.
              */
             vigente_hasta: string | null;
-            /** @description Por qué se cerró: `cambiado`, `quitado` o `baja_vehiculo`. null mientras la vigencia está abierta. */
-            causa_cierre?: string | null;
+            /** @description Por qué se cerró: `cambio`, `quitado` o `baja_vehiculo` (los mismos valores de `causa` del evento `enlace_motive.cambiado`). null mientras la vigencia está abierta, igual que `vigente_hasta`. La vigencia es el intervalo semiabierto [`vigente_desde`, `vigente_hasta`). */
+            causa_cierre: string | null;
+        };
+        PaginaEnlacesMotive: {
+            items: components["schemas"]["EnlaceMotive"][];
+            /** @description Opcional; mismo formato que `Cursor`. null si no hay más. */
+            cursor_siguiente: string | null;
         };
         /** @description Cuerpo de crear o cambiar el enlace. El vehículo del catálogo va en la ruta. */
         EnlaceMotiveEntrada: {
-            /** @description Identificador del vehículo en Motive. Vacío responde `400`. */
+            /** @description Identificador del vehículo en Motive. Sin espacios en blanco; vacío o con espacios responde `400`. */
             vehicle_id: string;
         };
         EnlaceMotiveVehiculo: {
@@ -2569,7 +2594,7 @@ export interface components {
             /** @description Número económico del vehículo del catálogo. */
             economico: string;
         };
-        /** @description Vehículo de Motive visto por `tracking` sin enlace vigente, con la sugerencia por número económico. Solo audiencia Interno. */
+        /** @description Vehículo de Motive visto por `tracking` sin enlace vigente, con sus sugerencias por número económico. Solo audiencia Interno. */
         VehiculoMotiveSinEnlazar: {
             /** @description Procedencia de la señal; hoy siempre `motive`. */
             fuente: string;
@@ -2581,8 +2606,8 @@ export interface components {
             vin?: string | null;
             primera_muestra_en: components["schemas"]["MarcaTiempo"];
             ultima_muestra_en: components["schemas"]["MarcaTiempo"];
-            /** @description Vehículo del catálogo sugerido, o null si no hay coincidencia. */
-            sugerencia: components["schemas"]["SugerenciaEnlaceMotive"] | null;
+            /** @description Vehículos del catálogo (activos y sin enlace vigente) cuyo `economico` coincide con `number`. Vacío si no hay. Con más de uno, el panel decide. */
+            sugerencias: components["schemas"]["SugerenciaEnlaceMotive"][];
         };
         PaginaVehiculosMotiveSinEnlazar: {
             items: components["schemas"]["VehiculoMotiveSinEnlazar"][];
@@ -5805,6 +5830,33 @@ export interface operations {
             401: components["responses"]["NoAutorizado"];
             403: components["responses"]["Prohibido"];
             404: components["responses"]["NoEncontrado"];
+        };
+    };
+    listarEnlacesMotive: {
+        parameters: {
+            query?: {
+                cursor?: components["schemas"]["Cursor"];
+                /** @description Si es `true` (por defecto), solo las vigencias abiertas. */
+                solo_vigentes?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de enlaces. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaEnlacesMotive"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
         };
     };
     listarVehiculosMotiveSinEnlazar: {

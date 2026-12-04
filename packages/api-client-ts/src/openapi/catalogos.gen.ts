@@ -185,7 +185,7 @@ export interface paths {
         head?: never;
         /**
          * Modifica un vehículo creando una nueva versión.
-         * @description No sobrescribe: cierra la vigencia de la versión actual y crea una nueva (version+1), y emite `catalogo.actualizado` en la misma transacción (P17). La versión anterior sigue consultable con `?a_fecha`. Escritura administrativa de E5 (brecha C7). Si el `estado` pasa a `inactiva` y el vehículo tiene enlace con Motive vigente, la misma transacción lo cierra (`causa_cierre` `baja_vehiculo`) y publica `enlace_motive.cambiado` (DEC-163 #10).
+         * @description No sobrescribe: cierra la vigencia de la versión actual y crea una nueva (version+1), y emite `catalogo.actualizado` en la misma transacción (P17). La versión anterior sigue consultable con `?a_fecha`. Escritura administrativa de E5 (brecha C7). Si el `estado` pasa a `inactiva` y el vehículo tiene enlace con Motive vigente, la misma transacción lo cierra (`causa_cierre` `baja_vehiculo`) y publica `enlace_motive.cambiado` (DEC-163 #10). Reactivar el vehículo (`estado` de vuelta a `activa`) NO restituye el enlace cerrado por baja: una persona lo vuelve a crear con `crearEnlaceMotive`. Mientras esté `inactiva`, no se le puede enlazar un vehículo de Motive (`409`).
          */
         patch: operations["actualizarVehiculo"];
         trace?: never;
@@ -229,25 +229,45 @@ export interface paths {
         get: operations["obtenerEnlaceMotiveVehiculo"];
         /**
          * Cambiar el vehículo de Motive enlazado (cierra una vigencia y abre otra).
-         * @description Caso del gateway que se instaló en otro vehículo (DEC-163 #8): cierra la vigencia actual (`causa` `cambiado`) y abre una nueva con el `vehicle_id` recibido, en la misma transacción. Publica `enlace_motive.cambiado` por cada fila que cambia (la cerrada y la nueva). Si el `vehicle_id` recibido ya es el vigente, responde `200` con el enlace actual y no crea vigencia ni publica evento.
+         * @description Caso del gateway que se instaló en otro vehículo (DEC-163 #8): cierra la vigencia actual y abre una nueva (ambas con `causa` `cambio`) con el `vehicle_id` recibido, en la misma transacción. Publica `enlace_motive.cambiado` por cada fila que cambia (la cerrada y la nueva). Si el `vehicle_id` recibido ya es el vigente, responde `200` con el enlace actual y no crea vigencia ni publica evento.
          *
-         *     `400` si `vehicle_id` va vacío. `404` si el vehículo no existe o no tiene enlace vigente (para enlazarlo por primera vez, `crearEnlaceMotive`). `409` si el `vehicle_id` nuevo ya está enlazado de forma vigente a OTRO vehículo.
+         *     `400` si `vehicle_id` va vacío. `404` si el vehículo no existe o no tiene enlace vigente (para enlazarlo por primera vez, `crearEnlaceMotive`). `409` si el vehículo está `inactiva` o si el `vehicle_id` nuevo ya está enlazado de forma vigente a OTRO vehículo.
          */
         put: operations["cambiarEnlaceMotive"];
         /**
          * Enlazar un vehículo de Motive con el vehículo (abre una vigencia).
-         * @description Abre la vigencia del enlace con `vigente_desde` en el momento de la llamada. Es la acción de confirmar la sugerencia por número económico o de elegir el vehículo a mano (DEC-163 #5); nada se activa sin esta llamada. Publica `enlace_motive.cambiado` (`causa` `creado`) en la misma transacción.
+         * @description Abre la vigencia del enlace con `vigente_desde` en el momento de la llamada. Es la acción de confirmar la sugerencia por número económico o de elegir el vehículo a mano (DEC-163 #5); nada se activa sin esta llamada. Publica `enlace_motive.cambiado` (`causa` `alta`) en la misma transacción.
          *
-         *     `400` si `vehicle_id` va vacío. `404` si el vehículo del catálogo no existe. `409` si el vehículo ya tiene un enlace vigente (se cambia con `cambiarEnlaceMotive`) o si ese `vehicle_id` de Motive ya está enlazado de forma vigente a OTRO vehículo: un vehículo de AI27 tiene como máximo un vehículo de Motive vigente y viceversa. No se compara VIN: el catálogo no lo guarda (DEC-163 #6).
+         *     `400` si `vehicle_id` va vacío. `404` si el vehículo del catálogo no existe. `409` si el vehículo del catálogo está `inactiva` (dado de baja; al reactivarlo hay que crear el enlace de nuevo), si el vehículo ya tiene un enlace vigente (se cambia con `cambiarEnlaceMotive`) o si ese `vehicle_id` de Motive ya está enlazado de forma vigente a OTRO vehículo: un vehículo de AI27 tiene como máximo un vehículo de Motive vigente y viceversa. No se compara VIN: el catálogo no lo guarda (DEC-163 #6).
          */
         post: operations["crearEnlaceMotive"];
         /**
          * Quitar el enlace (cierra la vigencia).
          * @description Cierra la vigencia actual (`causa` `quitado`); el vehículo vuelve a «sin enlazar» y sus posiciones nuevas quedan sin atribuir (DEC-163 #8). La fila no se borra: queda en la historia. Publica `enlace_motive.cambiado`. `404` si el vehículo no existe o no tiene enlace vigente.
          *
-         *     Baja del vehículo (DEC-163 #10): cuando `actualizarVehiculo` pone el `estado` en `inactiva`, `catalogos` cierra el enlace vigente (`causa` `baja_vehiculo`) y publica el mismo evento. Reactivar el vehículo no restituye el enlace: una persona lo vuelve a crear.
+         *     Baja del vehículo (DEC-163 #10): cuando `actualizarVehiculo` pone el `estado` en `inactiva`, `catalogos` cierra el enlace vigente (`causa` `baja_vehiculo`) y publica el mismo evento. Reactivar el vehículo no restituye el enlace: una persona lo vuelve a crear con `crearEnlaceMotive`.
          */
         delete: operations["quitarEnlaceMotive"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/enlaces-motive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar los enlaces de vehículos de Motive (por defecto, solo los vigentes).
+         * @description Página de enlaces paginada por cursor. Por defecto devuelve solo las vigencias abiertas (`vigente_hasta` null); con `solo_vigentes=false` incluye también las cerradas. Mismos roles que el resto del enlace (la guarda la aplica `bff`).
+         */
+        get: operations["listarEnlacesMotive"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -568,12 +588,17 @@ export interface components {
              * @description Fin de la vigencia, o null si es la vigente. Mismo formato que `MarcaTiempo`.
              */
             vigente_hasta: string | null;
-            /** @description Por qué se cerró: `cambiado`, `quitado` o `baja_vehiculo`. null mientras la vigencia está abierta. */
-            causa_cierre?: string | null;
+            /** @description Por qué se cerró: `cambio`, `quitado` o `baja_vehiculo` (los mismos valores de `causa` del evento `enlace_motive.cambiado`). null mientras la vigencia está abierta, igual que `vigente_hasta`. La vigencia es el intervalo semiabierto [`vigente_desde`, `vigente_hasta`). */
+            causa_cierre: string | null;
+        };
+        PaginaEnlacesMotive: {
+            items: components["schemas"]["EnlaceMotive"][];
+            /** @description Opcional; mismo formato que `Cursor`. null si no hay más. */
+            cursor_siguiente: string | null;
         };
         /** @description Cuerpo de crear o cambiar el enlace. El vehículo del catálogo va en la ruta. */
         EnlaceMotiveEntrada: {
-            /** @description Identificador del vehículo en Motive. Vacío responde `400`. */
+            /** @description Identificador del vehículo en Motive. Sin espacios en blanco; vacío o con espacios responde `400`. */
             vehicle_id: string;
         };
         EnlaceMotiveVehiculo: {
@@ -1318,6 +1343,33 @@ export interface operations {
             401: components["responses"]["NoAutorizado"];
             403: components["responses"]["Prohibido"];
             404: components["responses"]["NoEncontrado"];
+        };
+    };
+    listarEnlacesMotive: {
+        parameters: {
+            query?: {
+                cursor?: components["schemas"]["Cursor"];
+                /** @description Si es `true` (por defecto), solo las vigencias abiertas. */
+                solo_vigentes?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de enlaces. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaEnlacesMotive"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
         };
     };
     listarCustodios: {

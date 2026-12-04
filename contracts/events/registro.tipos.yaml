@@ -330,7 +330,15 @@ tipos:
   # personas. La sensibilidad de la posición (restringida) no se hereda al
   # enlace; el `vehicle_id` de Motive solo es un identificador opaco.
   # `enlace_motive.cambiado` se ordena por la vigencia (`enlace_id`); no hay
-  # orden entre vigencias, que el consumidor resuelve por sus fechas.
+  # orden entre vigencias: el consumidor resuelve por el intervalo semiabierto
+  # [vigente_desde, vigente_hasta) y, si se traslapan, gana el `vigente_desde`
+  # más reciente. `unidad.cambiada` se ordena por `unidad_id`; `procesamiento`
+  # conserva la SECUENCIA de estados (no solo el último) y atribuye por
+  # vigencia: unidad vigente en t = estado más reciente con `cambiada_en` <= t,
+  # `activa` y mismo `vehiculo_id`; en empate gana el `cambiada_en` más reciente.
+  # Ambos se republican al arrancar con el mismo evento y su fecha ORIGINAL
+  # (`cambiado_en` / `cambiada_en`), y el consumidor es idempotente por
+  # (agregado, esa fecha).
   - tipo: enlace_motive.cambiado
     version: 1
     productor: catalogos

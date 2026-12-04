@@ -31,11 +31,27 @@ const (
 // unidad.cambiada — una unidad del roster se creó o cambió su vehículo o su
 // estado `activa`. Lleva el estado completo de la unidad, no un delta.
 //
-// La unidad vigente de un vehículo es la unidad ACTIVA con ese `vehiculo_id`:
-// `operacion` no permite que un vehículo esté en dos unidades activas (DEC-142
-// #4). El roster no versiona por vigencia, así que el orden lo da `cambiada_en`
-// por `unidad_id`: el consumidor conserva el estado con `cambiada_en` más
-// reciente y descarta uno más viejo. Es idempotente: reentregar no cambia nada.
+// ATRIBUCIÓN POR VIGENCIA. El roster no versiona, así que la vigencia la arma
+// el consumidor: `procesamiento` conserva la SECUENCIA de estados de cada
+// unidad (una fila por `unidad_id` + `cambiada_en`), no solo el último. La
+// unidad vigente de un vehículo V en un instante t es la unidad cuyo estado más
+// reciente con `cambiada_en` <= t tiene `vehiculo_id` = V y `activa` = true. Si
+// dos unidades cumplen en t (el evento de la que soltó V llegó tarde, o el
+// roster fue inconsistente un lapso), gana la de `cambiada_en` más reciente.
+// Con esto una muestra recibida tarde se atribuye por su `located_at`, no por
+// el roster de hoy. No hay `vehiculo_id_anterior`: la secuencia lo cubre.
+// Límite: no hay historia previa al primer evento recibido por unidad.
+//
+// IDEMPOTENCIA. El consumidor es idempotente por (`unidad_id`, `cambiada_en`):
+// reentregar o republicar un estado ya guardado no cambia nada; un estado con
+// `cambiada_en` distinto se agrega a la secuencia aunque llegue desordenado.
+//
+// ESTADO INICIAL. Al arrancar, `operacion` republica el estado vigente de cada
+// unidad CON ESTE MISMO evento y conservando su `cambiada_en` ORIGINAL (nunca
+// now()), para que una republicación no pise ni reordene un cambio real
+// posterior. `cambiada_en` no es `Sobre.ocurrido_en`: en una republicación
+// difieren, y la vigencia se calcula con `cambiada_en`. No hace falta campo
+// para distinguir la republicación.
 //
 // Un cambio solo de custodios o de cliente no se publica: no afecta la
 // atribución de posiciones.
@@ -50,7 +66,9 @@ type UnidadCambiada struct {
 	VehiculoId string `protobuf:"bytes,2,opt,name=vehiculo_id,json=vehiculoId,proto3" json:"vehiculo_id,omitempty"`
 	// Si la unidad está activa. Una unidad inactiva deja de ser la vigente de su
 	// vehículo.
-	Activa     bool                   `protobuf:"varint,3,opt,name=activa,proto3" json:"activa,omitempty"`
+	Activa bool `protobuf:"varint,3,opt,name=activa,proto3" json:"activa,omitempty"`
+	// Instante en que el estado cambió en el roster. En una republicación es el
+	// original, no el de la republicación.
 	CambiadaEn *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=cambiada_en,json=cambiadaEn,proto3" json:"cambiada_en,omitempty"`
 }
 
