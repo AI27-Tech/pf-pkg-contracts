@@ -946,6 +946,10 @@ paths:
         está inactivo en `catalogos`, si hay custodios repetidos o si la cantidad
         de custodios no corresponde al tipo (patrulla: 1 o 2; moto: 1, ADR 31).
         Otro rol responde 403.
+        Publica `unidad.cambiada` en la misma transacción cuando la unidad se
+        crea y cuando cambia su `vehiculo_id` o su `activa` (E2-T12, DEC-163
+        #16); `procesamiento` la consume para resolver vehículo -> unidad. Un
+        cambio solo de custodios o de `cliente_id` no la publica.
       requestBody:
         required: true
         content:
@@ -1009,6 +1013,10 @@ paths:
         está inactivo en `catalogos`, si hay custodios repetidos o si la cantidad
         de custodios no corresponde al tipo (patrulla: 1 o 2; moto: 1, ADR 31).
         Otro rol responde 403.
+        Publica `unidad.cambiada` en la misma transacción cuando la unidad se
+        crea y cuando cambia su `vehiculo_id` o su `activa` (E2-T12, DEC-163
+        #16); `procesamiento` la consume para resolver vehículo -> unidad. Un
+        cambio solo de custodios o de `cliente_id` no la publica.
       requestBody:
         required: true
         content:
