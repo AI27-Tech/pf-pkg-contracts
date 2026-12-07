@@ -174,6 +174,11 @@ Reglas que este inventario materializa:
     `operacion` lo conoce; si no, el instante de la republicación inicial
     (única excepción a "nunca now()"), y las muestras anteriores quedan sin
     unidad. Un cambio solo de custodios o cliente no mueve `cambiada_en`.
+  - **Alcance de «muestra anterior queda sin unidad»** (`tracer.54`, DEC-165
+    #4): aplica a la SERIE de posiciones y a la traza del viaje. La posición
+    ACTUAL de una unidad usa la última muestra de su vehículo enlazado aunque
+    sea anterior al enlace; una unidad no muestra la posición de un vehículo
+    que ya no es suyo. Solo aclara el texto: los eventos no cambian.
 
 ## Fuera del tracer (declarado, NO incluido)
 

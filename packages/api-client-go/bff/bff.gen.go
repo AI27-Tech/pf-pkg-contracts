@@ -156,6 +156,14 @@ const (
 	Sanitario           MotivoEstadia = "sanitario"
 )
 
+// Defines values for MovimientoEscolta.
+const (
+	MovimientoDetenido    MovimientoEscolta = "detenido"
+	MovimientoEnMarcha    MovimientoEscolta = "en_marcha"
+	MovimientoEstacionado MovimientoEscolta = "estacionado"
+	MovimientoSinSenal    MovimientoEscolta = "sin_senal"
+)
+
 // Defines values for OrigenActivacion.
 const (
 	OrigenActivacionCliente   OrigenActivacion = "cliente"
@@ -1198,6 +1206,67 @@ type MotivoEntrada struct {
 // MotivoEstadia Motivo de la estadía. Espejo de `MotivoEstadia` de `operacion`.
 type MotivoEstadia string
 
+// MovimientoEscolta Qué hace la unidad (DEC-165 #2). Es un campo aparte de `frescura`. Lo
+// calcula `bff` con el último `estado_vehiculo`, la velocidad y el umbral
+// de frescura de Catálogos. Las reglas son una tabla total y determinista:
+// cada combinación de estado, velocidad y antigüedad tiene una sola
+// salida, y se evalúan en este orden (la primera que aplica gana):
+//
+//  1. Estado `off` y velocidad 0: `estacionado`, con cualquier antigüedad.
+//  2. Sin umbral de Catálogos disponible: se omite `movimiento`. `bff` no
+//     puede decidir `sin_senal`, `en_marcha` ni `detenido` sin umbral;
+//     `estacionado` (regla 1) no depende de él.
+//  3. Muestra fuera del umbral: `sin_senal`, con cualquier otro estado
+//     (incluidos ausente y desconocido) y cualquier velocidad.
+//  4. Estado `moving` o velocidad mayor que 0: `en_marcha`.
+//  5. Velocidad 0: `detenido`.
+//  6. Cualquier otro caso (velocidad `null` sin estado `moving`): se omite.
+//
+// «Dentro del umbral» es `antigüedad ≤ umbral`, el mismo borde que
+// `frescura`. Estado ausente o desconocido es el que no es `on`, `off` ni
+// `moving`; el texto se compara en minúsculas y sin espacios. «Velocidad 0»
+// admite una tolerancia de ruido de GPS que define `bff`; el contrato no
+// fija su valor.
+//
+// | Estado | Velocidad | Dentro del umbral | Fuera del umbral |
+// | --- | --- | --- | --- |
+// | `on` | 0 | `detenido` | `sin_senal` |
+// | `on` | > 0 | `en_marcha` | `sin_senal` |
+// | `on` | `null` | omitido | `sin_senal` |
+// | `off` | 0 | `estacionado` | `estacionado` |
+// | `off` | > 0 | `en_marcha` | `sin_senal` |
+// | `off` | `null` | omitido | `sin_senal` |
+// | `moving` | 0 | `en_marcha` | `sin_senal` |
+// | `moving` | > 0 | `en_marcha` | `sin_senal` |
+// | `moving` | `null` | `en_marcha` | `sin_senal` |
+// | ausente | 0 | `detenido` | `sin_senal` |
+// | ausente | > 0 | `en_marcha` | `sin_senal` |
+// | ausente | `null` | omitido | `sin_senal` |
+// | desconocido | 0 | `detenido` | `sin_senal` |
+// | desconocido | > 0 | `en_marcha` | `sin_senal` |
+// | desconocido | `null` | omitido | `sin_senal` |
+//
+// «Omitido» significa que el campo `movimiento` no viaja.
+//
+// Notas:
+//
+//   - `estacionado` no tiene tope de antigüedad, por decisión del Lead
+//     («quedarnos con eso hasta que se vea movimiento»). Una pérdida de
+//     señal con el motor apagado no se distingue de estar estacionado. Si
+//     `sin_senal` genera alerta al monitorista sigue pendiente de DEC-165.
+//   - Con el motor apagado la posición actual del proveedor deja de
+//     actualizarse (se queda en el evento de apagado, aunque el gateway
+//     sigue mandando un punto cada 5 minutos que esa lectura no
+//     refleja); un vehículo así no está «sin señal», y por eso
+//     `estacionado` va primero.
+//   - `off` con velocidad > 0 es un caso de transición: dentro del umbral
+//     `en_marcha`, fuera `sin_senal`.
+//   - Texto para el cliente con `estacionado`: «Estacionado desde HH:MM»,
+//     sin «Sin actualizar». La hora es la de `located_at` de la última
+//     muestra, en `America/Mexico_City`. Los textos de los otros tres
+//     quedan por confirmar.
+type MovimientoEscolta string
+
 // NotaEmergencia defines model for NotaEmergencia.
 type NotaEmergencia struct {
 	// ActorReal Sujeto que escribió. Solo se entrega a audiencia Interno.
@@ -1490,6 +1559,9 @@ type PosicionEscoltaCliente struct {
 	// Lon Longitud en grados decimales (WGS84).
 	Lon float64 `json:"lon"`
 
+	// Movimiento Qué hace la unidad, aparte de `frescura` (DT-35: ese enum no se amplía). Lo calcula el `bff` con el último `estado_vehiculo`, la velocidad y el umbral de frescura de Catálogos. Tabla y orden de evaluación en `MovimientoEscolta` (DEC-165 #2). Ausente cuando la tabla da «omitido» o no hay umbral disponible.
+	Movimiento *MovimientoEscolta `json:"movimiento,omitempty"`
+
 	// Orden Posición de la unidad dentro de la escolta, desde 1; el front muestra «Escolta {orden}».
 	Orden int `json:"orden"`
 
@@ -1502,6 +1574,9 @@ type PosicionEscoltaCliente struct {
 
 // PosicionUnidad Última posición de una unidad. Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo del proveedor.
 type PosicionUnidad struct {
+	// Direccion Dirección legible que manda el proveedor con la posición (DEC-165 #5). Opcional y nullable, como `rumbo` y `velocidad`: ausente o `null` si el proveedor no la mandó o el servicio que responde no la entrega. Es dato sensible, más que las coordenadas: puede coincidir con un domicilio o con la instalación de otro cliente. Solo la lee el panel interno, con los mismos roles que ya leen coordenadas en `listarPosicionesViaje`. Nunca llega al cliente: no existe en `PosicionEscoltaCliente` ni en ninguna respuesta de audiencia Cliente. No debe escribirse en logs.
+	Direccion *string `json:"direccion"`
+
 	// EstadoVehiculo Estado del vehículo del proveedor; no es estado del viaje.
 	EstadoVehiculo *string `json:"estado_vehiculo,omitempty"`
 
@@ -1516,6 +1591,9 @@ type PosicionUnidad struct {
 
 	// Lon Longitud en grados decimales (WGS84).
 	Lon float64 `json:"lon"`
+
+	// Movimiento Qué hace la unidad, aparte de `frescura` (DT-35: ese enum no se amplía). Lo calcula el `bff` con el último `estado_vehiculo`, la velocidad y el umbral de frescura de Catálogos. Tabla y orden de evaluación en `MovimientoEscolta` (DEC-165 #2). Ausente cuando la tabla da «omitido» o no hay umbral disponible.
+	Movimiento *MovimientoEscolta `json:"movimiento,omitempty"`
 
 	// Objeto Objeto rastreado; en este incremento siempre `unidad`.
 	Objeto PosicionUnidadObjeto `json:"objeto"`
