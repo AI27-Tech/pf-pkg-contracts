@@ -2284,8 +2284,9 @@ export interface components {
          *     «Dentro del umbral» es `antigüedad ≤ umbral`, el mismo borde que
          *     `frescura`. Estado ausente o desconocido es el que no es `on`, `off` ni
          *     `moving`; el texto se compara en minúsculas y sin espacios. «Velocidad 0»
-         *     admite una tolerancia de ruido de GPS que define `bff`; el contrato no
-         *     fija su valor.
+         *     es EXACTAMENTE 0 (tolerancia 0); `null` no es 0. Lo fija el contrato
+         *     para `bff` y para `procesamiento` (detección de `sin_senal.*`), no cada
+         *     servicio.
          *
          *     | Estado | Velocidad | Dentro del umbral | Fuera del umbral |
          *     | --- | --- | --- | --- |

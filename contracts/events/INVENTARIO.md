@@ -204,28 +204,49 @@ Reglas que este inventario materializa:
     duración mínima: DEC-166 #9 acepta unas 0,5 alertas por hora de manejo, que
     se cierran solas.
   - **Estado de `tracking`.** Persiste por viaje el último `sin_senal.*`
-    publicado y no recalcula el instante de uno ya publicado (una reentrega
-    republica el mismo contenido); al arrancar reconcilia el estado persistido
-    con el real y publica la transición faltante. Así `detectado_en` es
-    determinista aunque el plazo haya cambiado.
+    publicado, en la MISMA transacción que escribe el evento en el outbox (si
+    cae entre persistir y publicar no se pierde el `detectado`), y no recalcula
+    el instante de uno ya publicado (una reentrega republica el mismo
+    contenido). También persiste los valores de `parametro.cambiado`: un
+    reinicio no regresa a 300 s y 60 s, y la reconciliación de arranque usa los
+    persistidos (los iniciales solo aplican si nunca llegó ninguno). Al arrancar
+    reconcilia el estado persistido con el real de los viajes en curso y publica
+    la transición faltante; un viaje ya terminal no publica nada. Así
+    `detectado_en` es determinista aunque el plazo haya cambiado.
+  - **Piso de `detectado_en`.** `detectado_en` = max(`located_at` de la última
+    muestra de la primera unidad en vencer + el plazo vigente, el último
+    `recuperado_en` publicado del viaje + 1 µs, el instante en que la unidad
+    entró al viaje). Es siempre posterior al mayor `cerrada_en`, y la regla 1 de
+    `operacion` no descarta en silencio una alerta legítima. Secuencias que lo
+    motivan: (a) D(t1), R(t2), y una reasignación mete una unidad con muestra
+    vieja, de modo que `located_at + plazo` ≤ t2; (b) R(300) con muestra de
+    `located_at` 290 y el tiempo de alerta baja de 60 s a 10 s: a los 305 s
+    `detectado_en` sería 300, no posterior a `cerrada_en` 300. En ambas
+    `tracking` creería haber publicado y `operacion` lo descartaría.
   - **`recuperado_en`.** Es el máximo entre el instante de causa y el
     `detectado_en` del evento abierto. Si la última unidad sin señal volvió a
     reportar: el `located_at` de la muestra con que volvió. Si dejó el viaje:
     `reasignado_en` de `viaje.reasignado`, `cambiado_en` de
-    `enlace_motive.cambiado` o `cambiada_en` de `unidad.cambiada`.
+    `enlace_motive.cambiado` o `cambiada_en` de `unidad.cambiada`. «La muestra
+    con que volvió» es la de `located_at` máximo entre las recibidas desde la
+    evaluación anterior.
   - **Término del viaje.** `operacion` cierra `SIN_SENAL` en la misma
     transacción en que el viaje pasa a un estado terminal (`CERRADO`,
-    `CANCELADO_POR_CLIENTE`), con `cerrada_en` = ese instante. `procesamiento`
-    NO publica `recuperado` por eso. `operacion` ignora `detectado` si el viaje
+    `CANCELADO_POR_CLIENTE`), con `cerrada_en` = max(ese instante, `abierta_en`).
+    `procesamiento` NO publica `recuperado` por eso, y un `recuperado` de un
+    viaje terminal es no-op. `operacion` ignora `detectado` si el viaje
     no está en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO`,
     `EN_DESCARGA`).
-  - **Reglas del consumidor (`operacion`).** (1) `detectado` solo si no hay fila
-    abierta y su `detectado_en` es posterior al mayor `cerrada_en` previo del
-    viaje y tipo. (2) `recuperado` solo si hay fila abierta; si su
-    `recuperado_en` es menor que `abierta_en`, cierra con `abierta_en`. (3)
-    Llave de idempotencia (`viaje_id`, tipo de evento, instante). (4) Un
-    `recuperado` anterior a su `detectado` se descarta; un `detectado`
+  - **Reglas del consumidor (`operacion`).** (1) `detectado` solo si el viaje
+    está en curso, no hay fila abierta y su `detectado_en` es posterior al mayor
+    `cerrada_en` previo del viaje y tipo; si no, se descarta. (2) `recuperado`
+    solo si hay fila abierta y su `recuperado_en` no es menor que `abierta_en`
+    (cierra con `recuperado_en`); si no, se DESCARTA: sin fila abierta, viaje
+    terminal, o `recuperado_en` menor que `abierta_en` (reentrega de un ciclo
+    anterior). (3) Llave de idempotencia (`viaje_id`, tipo de evento, instante);
+    las reglas 1 y 2 bastan, sin registro de llaves aparte. (4) Un `detectado`
     reentregado tras su `recuperado` se descarta por el `cerrada_en`.
+    (5) Término del viaje: `cerrada_en` = max(instante, `abierta_en`).
     `condicion_ya_abierta` (409) se trata como aplicado.
   - **Consumidores.** Un consumidor nuevo de `sin_senal.*` (en particular
     `realtime`) exige una ola nueva. `viaje.condicion_abierta` y
@@ -243,8 +264,10 @@ Reglas que este inventario materializa:
     arrancar, `catalogos` republica el valor vigente de ambos con su
     `cambiado_en` ORIGINAL (nunca now()). El consumidor es idempotente por
     (`nombre`, `cambiado_en`), gana el más reciente y, mientras no recibe
-    ninguno, usa los valores iniciales (300 s y 60 s). Un parámetro nunca fijado
-    no se republica. `catalogos` garantiza `cambiado_en` estrictamente creciente
+    ninguno, usa los valores iniciales (300 s y 60 s); persiste los recibidos y
+    un reinicio no los pierde. Un parámetro nunca fijado no se republica. El
+    `cambiado_en` con el +1 µs es el mismo `actualizado_en` que `catalogos`
+    guarda, para que la republicación lleve el mismo instante. `catalogos` garantiza `cambiado_en` estrictamente creciente
     por `nombre` (si el reloj no supera al último, usa el último + 1 µs), sin
     empates; el PUT responde 400 con un valor > 2147483647 (int32).
   - **Despliegue.** `catalogos` no debe publicar `parametro.cambiado` antes de

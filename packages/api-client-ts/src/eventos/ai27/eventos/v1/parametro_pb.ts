@@ -35,13 +35,17 @@ import { Message, proto3, Timestamp } from "@bufbuild/protobuf";
  * cambio. Esto es un comportamiento nuevo de `fijarUmbralFrescura`; la forma de
  * la operación no cambia.
  *
- * IDEMPOTENCIA Y ORDEN. El consumidor guarda un valor por `nombre` y es
+ * IDEMPOTENCIA Y ORDEN. El consumidor guarda un valor por `nombre` y lo
+ * PERSISTE en `procesamiento`, de modo que un reinicio no lo pierde. Es
  * idempotente por (`nombre`, `cambiado_en`): reentregar o republicar el mismo no
  * cambia nada, y gana el de `cambiado_en` más reciente aunque llegue
  * desordenado; uno más viejo que el guardado se descarta. `catalogos` garantiza
  * `cambiado_en` ESTRICTAMENTE CRECIENTE por `nombre` (igual que `unidad.cambiada`
  * con `cambiada_en`): si el reloj no supera al del último cambio, usa el último
- * más 1 µs. Por eso dos cambios del mismo `nombre` nunca empatan.
+ * más 1 µs. Por eso dos cambios del mismo `nombre` nunca empatan. Ese valor con
+ * el +1 µs es el MISMO `actualizado_en` que `catalogos` guarda para el
+ * parámetro, de modo que la republicación al arrancar lleva exactamente el mismo
+ * instante que el evento original.
  *
  * VALOR MÁXIMO. `valor_segundos` es int32: el PUT de ambos parámetros responde
  * 400 con un valor mayor que 2147483647, así que el evento nunca lo trunca.
@@ -54,9 +58,11 @@ import { Message, proto3, Timestamp } from "@bufbuild/protobuf";
  * el fanout; después se reinicia `catalogos`, que republica el valor vigente de
  * ambos parámetros. Hasta entonces `procesamiento` usa 300 s y 60 s.
  *
- * ESTADO INICIAL. Mientras el consumidor no haya recibido ninguno para un
+ * ESTADO INICIAL. Mientras el consumidor no haya recibido NUNCA ninguno para un
  * `nombre`, usa el valor inicial (300 s para `frescura_posicion`, 60 s para
- * `alerta_sin_senal`). Al arrancar, `catalogos` republica el valor vigente de
+ * `alerta_sin_senal`). Un reinicio de `procesamiento` NO regresa a esos valores
+ * si ya había recibido uno: usa el persistido, también en la reconciliación de
+ * arranque de `sin_senal.*`. Al arrancar, `catalogos` republica el valor vigente de
  * ambos parámetros CON ESTE MISMO evento y conservando su `cambiado_en`
  * ORIGINAL (el `actualizado_en` del parámetro; nunca now()), para que no pise un
  * cambio real posterior. Solo se republica un parámetro que alguien fijó alguna

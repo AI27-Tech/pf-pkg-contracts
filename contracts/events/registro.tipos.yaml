@@ -376,21 +376,28 @@ tipos:
   #   muestra «omitida» no alerta. Borde estricto: antigüedad > plazo. Velocidad
   #   «0» es exactamente 0 (`null` no es 0), igual en `bff` y `procesamiento`.
   #   Sin histéresis ni duración mínima (DEC-166 #9).
-  # - `procesamiento` persiste por viaje el último `sin_senal.*` publicado, no
-  #   recalcula su instante y al arrancar reconcilia la transición faltante.
+  # - `procesamiento` persiste por viaje el último `sin_senal.*` publicado EN LA
+  #   MISMA transacción que el outbox, no recalcula su instante y al arrancar
+  #   reconcilia la transición faltante (un viaje terminal no publica nada).
+  #   Persiste también los valores de `parametro.cambiado`: un reinicio no
+  #   regresa a 300 s y 60 s.
+  # - `detectado_en` = max(`located_at` de la primera unidad en vencer + plazo,
+  #   último `recuperado_en` + 1 µs, instante en que la unidad entró al viaje):
+  #   siempre posterior al mayor `cerrada_en`.
   # - `recuperado_en` = max(instante de causa, `detectado_en` abierto): el
   #   `located_at` de la muestra con que volvió la última unidad, o el instante
   #   del evento por el que la última salió del viaje (`reasignado_en`,
   #   `cambiado_en` del enlace, `cambiada_en` de la unidad).
   # - Término del viaje: `operacion` cierra `SIN_SENAL` en la misma transacción
-  #   de la transición a un estado terminal, con `cerrada_en` = ese instante;
+  #   de la transición a un estado terminal, con `cerrada_en` = max(ese instante,
+  #   `abierta_en`);
   #   `procesamiento` NO publica `recuperado` por eso; `operacion` ignora
   #   `detectado` si el viaje no está en curso.
-  # - Consumidor (`operacion`): `detectado` solo sin fila abierta y con
-  #   `detectado_en` > mayor `cerrada_en` previo; `recuperado` solo con fila
-  #   abierta (si `recuperado_en` < `abierta_en`, cierra con `abierta_en`);
-  #   llave (viaje_id, TIPO, instante); un `recuperado` previo a su `detectado`
-  #   se descarta; `condicion_ya_abierta` (409) es aplicado.
+  # - Consumidor (`operacion`): `detectado` solo con el viaje en curso, sin fila
+  #   abierta y con `detectado_en` > mayor `cerrada_en` previo; `recuperado` solo
+  #   con fila abierta y `recuperado_en` >= `abierta_en`, si no se DESCARTA (sin
+  #   fila abierta, viaje terminal o ciclo anterior reentregado); llave
+  #   (viaje_id, TIPO, instante); `condicion_ya_abierta` (409) es aplicado.
   # - Un consumidor nuevo de `sin_senal.*` (en particular `realtime`) exige una
   #   ola nueva.
   # Sensibilidad AMPLIA con el criterio de este registro: llevan solo
