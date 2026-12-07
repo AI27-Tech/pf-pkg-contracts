@@ -357,6 +357,88 @@ tipos:
     agregado: unidad_id
     sensibilidad: amplia
 
+  # --- Alerta de pérdida de señal (`tracer.55`, E2-T14, DEC-166) ---------------
+  # `sin_senal.*` y `parametro.cambiado` salen del tema reservado
+  # `[sin_senal, telemetria, push]` de abajo: se integran al registro y ese tema
+  # queda en `[telemetria, push]`.
+  #
+  # `sin_senal.detectado` / `sin_senal.recuperado`: `procesamiento` (desplegable
+  # `tracking`) agrega por VIAJE, no por unidad (DEC-166 #13): publica
+  # `detectado` al pasar de ninguna unidad sin señal a alguna y `recuperado` al
+  # pasar de alguna a ninguna. `operacion` los consume y abre y cierra la
+  # condición `SIN_SENAL` (viaje.estados.yaml §C.2). Reglas completas en
+  # `sin_senal.proto`; resumen:
+  # - Detección, por unidad de un viaje EN CURSO y según su ÚLTIMA muestra con la
+  #   regla `en_marcha` de DEC-165 #2: en marcha (estado `moving` O velocidad > 0;
+  #   `moving` con 0 km/h cuenta) tras el tiempo de alerta (`alerta_sin_senal`,
+  #   60 s); detenido (estado `on` y 0 km/h) rige el umbral de frescura
+  #   (`frescura_posicion`, 300 s); estacionado (`off` y 0 km/h) NUNCA cuenta; una
+  #   muestra «omitida» no alerta. Borde estricto: antigüedad > plazo. Velocidad
+  #   «0» es exactamente 0 (`null` no es 0), igual en `bff` y `procesamiento`.
+  #   Sin histéresis ni duración mínima (DEC-166 #9).
+  # - `procesamiento` persiste por viaje el último `sin_senal.*` publicado EN LA
+  #   MISMA transacción que el outbox, no recalcula su instante y al arrancar
+  #   reconcilia la transición faltante (un viaje terminal no publica nada).
+  #   Persiste también los valores de `parametro.cambiado`: un reinicio no
+  #   regresa a 300 s y 60 s.
+  # - `detectado_en` = max(`located_at` de la primera unidad en vencer + plazo,
+  #   último `recuperado_en` + 1 µs, instante en que la unidad entró al viaje):
+  #   siempre posterior al mayor `cerrada_en`.
+  # - `recuperado_en` = max(instante de causa, `detectado_en` abierto): el
+  #   `located_at` de la muestra con que volvió la última unidad, o el instante
+  #   del evento por el que la última salió del viaje (`reasignado_en`,
+  #   `cambiado_en` del enlace, `cambiada_en` de la unidad).
+  # - Término del viaje: `operacion` cierra `SIN_SENAL` en la misma transacción
+  #   de la transición a un estado terminal, con `cerrada_en` = max(ese instante,
+  #   `abierta_en`);
+  #   `procesamiento` NO publica `recuperado` por eso; `operacion` ignora
+  #   `detectado` si el viaje no está en curso.
+  # - Consumidor (`operacion`): `detectado` solo con el viaje en curso, sin fila
+  #   abierta y con `detectado_en` > mayor `cerrada_en` previo; `recuperado` solo
+  #   con fila abierta y `recuperado_en` >= `abierta_en`, si no se DESCARTA (sin
+  #   fila abierta, viaje terminal o ciclo anterior reentregado); llave
+  #   (viaje_id, TIPO, instante); `condicion_ya_abierta` (409) es aplicado.
+  # - Un consumidor nuevo de `sin_senal.*` (en particular `realtime`) exige una
+  #   ola nueva.
+  # Sensibilidad AMPLIA con el criterio de este registro: llevan solo
+  # identificadores (`viaje_id`, `unidades_ids`) e instantes; ninguna
+  # coordenada, dirección ni dato del vehículo de Motive. La sensibilidad
+  # restringida de la posición no se hereda a la alerta.
+  - tipo: sin_senal.detectado
+    version: 1
+    productor: procesamiento
+    consumidores_durables: [operacion]
+    agregado: viaje_id
+    sensibilidad: amplia
+
+  - tipo: sin_senal.recuperado
+    version: 1
+    productor: procesamiento
+    consumidores_durables: [operacion]
+    agregado: viaje_id
+    sensibilidad: amplia
+
+  # `parametro.cambiado`: `procesamiento` no puede leer `catalogos` (DEC-159
+  # #16.13, sin arista procesamiento -> catalogos) y necesita DOS valores: el
+  # tiempo de alerta y el umbral de frescura. Evento con datos, igual que
+  # `enlace_motive.cambiado`. `nombre` (`frescura_posicion`, `alerta_sin_senal`)
+  # es el agregado. Cada PUT de cualquiera de los dos parámetros lo publica por
+  # outbox; `catalogos` republica el valor vigente de ambos al arrancar con su
+  # `cambiado_en` ORIGINAL (nunca now()); el consumidor es idempotente por
+  # (nombre, cambiado_en), gana el `cambiado_en` más reciente y, mientras no
+  # recibe ninguno, usa los valores iniciales (300 s y 60 s). `catalogos`
+  # garantiza `cambiado_en` ESTRICTAMENTE CRECIENTE por `nombre` (si el reloj no
+  # supera al último, usa el último + 1 µs), sin empates. El PUT responde 400 con
+  # un valor > 2147483647 (límite int32). Despliegue: primero el consumidor y el
+  # fanout, después se reinicia `catalogos` para republicar. Superficie AMPLIA:
+  # un nombre y un número de segundos.
+  - tipo: parametro.cambiado
+    version: 1
+    productor: catalogos
+    consumidores_durables: [procesamiento]
+    agregado: nombre
+    sensibilidad: amplia
+
 # Familias DECLARADAS FUERA del tracer. No entran al fanout de ninguna cola,
 # tema ni clave de orden de V1 (ADR 20). Se declaran para que una versión futura
 # las agregue explícitamente, no por omisión.
@@ -365,4 +447,5 @@ fuera_del_tracer:
   # familia emergencia entró en `tracer.17` (ver arriba).
   - [bandeja]
   # Telemetría/tracking: V2, fuera de todo tema, cola y clave de orden de V1.
-  - [sin_senal, telemetria, push]
+  # `sin_senal` entró en `tracer.55` (ver arriba); quedan `telemetria` y `push`.
+  - [telemetria, push]
