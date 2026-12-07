@@ -1,4 +1,4 @@
-# Inventario contractual de eventos — tracer `v0.1.0-tracer.42`
+# Inventario contractual de eventos — tracer `v0.1.0-tracer.55`
 
 > **La tabla de abajo es prosa; el dato legible por máquina es
 > `contracts/events/registro.tipos.yaml`.** Desde `tracer.2` el registro es un
@@ -68,6 +68,9 @@ Reglas que este inventario materializa:
 | `posicion.normalizada` | 1 | `procesamiento` | `procesamiento` | `unidad_id` si existe, si no `fuente` + `vehicle_id` | restringida |
 | `enlace_motive.cambiado` | 1 | `catalogos` | `procesamiento` | `enlace_id` | amplia |
 | `unidad.cambiada` | 1 | `operacion` | `procesamiento` | `unidad_id` | amplia |
+| `sin_senal.detectado` | 1 | `procesamiento` | `operacion` | `viaje_id` | amplia |
+| `sin_senal.recuperado` | 1 | `procesamiento` | `operacion` | `viaje_id` | amplia |
+| `parametro.cambiado` | 1 | `catalogos` | `procesamiento` | `nombre` | amplia |
 
 ## Notas por familia
 
@@ -179,14 +182,106 @@ Reglas que este inventario materializa:
     ACTUAL de una unidad usa la última muestra de su vehículo enlazado aunque
     sea anterior al enlace; una unidad no muestra la posición de un vehículo
     que ya no es suyo. Solo aclara el texto: los eventos no cambian.
+- **Alerta de pérdida de señal (`sin_senal.detectado`, `sin_senal.recuperado`) y
+  parámetros (`parametro.cambiado`)** (`tracer.55`, E2-T14, DEC-166). Salen del
+  tema reservado `[sin_senal, telemetria, push]`; quedan reservados
+  `telemetria` y `push`.
+  - **Nivel viaje.** `procesamiento` (desplegable `tracking`) agrega por viaje
+    (DEC-166 #13): `sin_senal.detectado` al pasar de ninguna unidad sin señal a
+    alguna, `sin_senal.recuperado` al pasar de alguna a ninguna. El payload es
+    mínimo: `viaje_id`, `unidades_ids` (las unidades afectadas en ese instante)
+    y el instante (`detectado_en` / `recuperado_en`). `operacion` es el
+    consumidor durable y abre y cierra la condición `SIN_SENAL`.
+  - **Regla de detección.** Por cada unidad de un viaje EN CURSO y según su
+    última muestra, con la regla `en_marcha` de DEC-165 #2: **en marcha**
+    (estado `moving` O velocidad > 0, así que `moving` con 0 km/h cuenta) cuenta
+    como sin señal cuando la antigüedad es MAYOR que el tiempo de alerta
+    (`alerta_sin_senal`, 60 s); **detenido** (estado `on` y 0 km/h) rige el
+    umbral de frescura (`frescura_posicion`, 300 s); **estacionado** (`off` y
+    0 km/h) NUNCA cuenta; una muestra «omitida» no genera alerta. La velocidad
+    «0» es exactamente 0 (tolerancia 0; `null` no es 0) y es la misma regla para
+    `bff` (`movimiento`) y `procesamiento` (detección). Sin histéresis ni
+    duración mínima: DEC-166 #9 acepta unas 0,5 alertas por hora de manejo, que
+    se cierran solas.
+  - **Estado de `tracking`.** Persiste por viaje el último `sin_senal.*`
+    publicado, en la MISMA transacción que escribe el evento en el outbox (si
+    cae entre persistir y publicar no se pierde el `detectado`), y no recalcula
+    el instante de uno ya publicado (una reentrega republica el mismo
+    contenido). También persiste los valores de `parametro.cambiado`: un
+    reinicio no regresa a 300 s y 60 s, y la reconciliación de arranque usa los
+    persistidos (los iniciales solo aplican si nunca llegó ninguno). Al arrancar
+    reconcilia el estado persistido con el real de los viajes en curso y publica
+    la transición faltante; un viaje ya terminal no publica nada. Así
+    `detectado_en` es determinista aunque el plazo haya cambiado.
+  - **Piso de `detectado_en`.** `detectado_en` = max(`located_at` de la última
+    muestra de la primera unidad en vencer + el plazo vigente, el último
+    `recuperado_en` publicado del viaje + 1 µs, el instante en que la unidad
+    entró al viaje). Es siempre posterior al mayor `cerrada_en`, y la regla 1 de
+    `operacion` no descarta en silencio una alerta legítima. Secuencias que lo
+    motivan: (a) D(t1), R(t2), y una reasignación mete una unidad con muestra
+    vieja, de modo que `located_at + plazo` ≤ t2; (b) R(300) con muestra de
+    `located_at` 290 y el tiempo de alerta baja de 60 s a 10 s: a los 305 s
+    `detectado_en` sería 300, no posterior a `cerrada_en` 300. En ambas
+    `tracking` creería haber publicado y `operacion` lo descartaría.
+  - **`recuperado_en`.** Es el máximo entre el instante de causa y el
+    `detectado_en` del evento abierto. Si la última unidad sin señal volvió a
+    reportar: el `located_at` de la muestra con que volvió. Si dejó el viaje:
+    `reasignado_en` de `viaje.reasignado`, `cambiado_en` de
+    `enlace_motive.cambiado` o `cambiada_en` de `unidad.cambiada`. «La muestra
+    con que volvió» es la de `located_at` máximo entre las recibidas desde la
+    evaluación anterior.
+  - **Término del viaje.** `operacion` cierra `SIN_SENAL` en la misma
+    transacción en que el viaje pasa a un estado terminal (`CERRADO`,
+    `CANCELADO_POR_CLIENTE`), con `cerrada_en` = max(ese instante, `abierta_en`).
+    `procesamiento` NO publica `recuperado` por eso, y un `recuperado` de un
+    viaje terminal es no-op. `operacion` ignora `detectado` si el viaje
+    no está en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO`,
+    `EN_DESCARGA`).
+  - **Reglas del consumidor (`operacion`).** (1) `detectado` solo si el viaje
+    está en curso, no hay fila abierta y su `detectado_en` es posterior al mayor
+    `cerrada_en` previo del viaje y tipo; si no, se descarta. (2) `recuperado`
+    solo si hay fila abierta y su `recuperado_en` no es menor que `abierta_en`
+    (cierra con `recuperado_en`); si no, se DESCARTA: sin fila abierta, viaje
+    terminal, o `recuperado_en` menor que `abierta_en` (reentrega de un ciclo
+    anterior). (3) Llave de idempotencia (`viaje_id`, tipo de evento, instante);
+    las reglas 1 y 2 bastan, sin registro de llaves aparte. (4) Un `detectado`
+    reentregado tras su `recuperado` se descarta por el `cerrada_en`.
+    (5) Término del viaje: `cerrada_en` = max(instante, `abierta_en`).
+    `condicion_ya_abierta` (409) se trata como aplicado.
+  - **Consumidores.** Un consumidor nuevo de `sin_senal.*` (en particular
+    `realtime`) exige una ola nueva. `viaje.condicion_abierta` y
+    `viaje.condicion_cerrada` con `SIN_SENAL` llegarán por primera vez a
+    `mensajeria` y `reportes`, que deben tolerarlo.
+  - **Sensibilidad amplia.** Con el criterio de este inventario (identificadores
+    y vigencias de configuración, no posición, ruta ni datos de personas): los
+    eventos solo llevan identificadores e instantes. No llevan coordenadas,
+    dirección ni datos del vehículo de Motive.
+  - **`parametro.cambiado`.** `procesamiento` no lee `catalogos` (DEC-159
+    #16.13) y necesita dos valores, así que `catalogos` los publica: `nombre`
+    (`frescura_posicion` o `alerta_sin_senal`), `valor_segundos` y
+    `cambiado_en`. Cada PUT de cualquiera de los dos lo publica por outbox (esto
+    cambia el comportamiento, no la forma, de `fijarUmbralFrescura`); al
+    arrancar, `catalogos` republica el valor vigente de ambos con su
+    `cambiado_en` ORIGINAL (nunca now()). El consumidor es idempotente por
+    (`nombre`, `cambiado_en`), gana el más reciente y, mientras no recibe
+    ninguno, usa los valores iniciales (300 s y 60 s); persiste los recibidos y
+    un reinicio no los pierde. Un parámetro nunca fijado no se republica. El
+    `cambiado_en` con el +1 µs es el mismo `actualizado_en` que `catalogos`
+    guarda, para que la republicación lleve el mismo instante. `catalogos` garantiza `cambiado_en` estrictamente creciente
+    por `nombre` (si el reloj no supera al último, usa el último + 1 µs), sin
+    empates; el PUT responde 400 con un valor > 2147483647 (int32).
+  - **Despliegue.** `catalogos` no debe publicar `parametro.cambiado` antes de
+    que el fanout acepte el tipo. Primero se despliega el consumidor
+    (`procesamiento`); después se reinicia `catalogos` para que republique el
+    valor vigente de ambos parámetros. Hasta entonces `procesamiento` usa 300 s
+    y 60 s.
 
 ## Fuera del tracer (declarado, NO incluido)
 
 La familia de **bandeja** (revisión de colección) pertenece a la superficie
 restringida y sigue declarada fuera. La familia de **emergencia** (E7) entró en
 `tracer.17` (ver tabla).
-Los eventos de telemetría/tracking (`sin_senal.*`, `telemetria.*`,
-`push.*`) son **V2** y no forman parte de ningún tema, cola ni clave de orden de
+Los eventos de telemetría/tracking (`telemetria.*`, `push.*`) son **V2** y no forman parte de ningún tema, cola ni clave de orden de
 V1 (ADR 20). La familia `posicion.*` entró en `tracer.50` (DEC-159) solo como
-hecho interno de `procesamiento`; no activa `sin_senal`, `telemetria`, `push` ni
-`realtime`.
+hecho interno de `procesamiento`; no activa `telemetria`, `push` ni `realtime`.
+`sin_senal.*` entró en `tracer.55` (E2-T14, DEC-166), solo hacia `operacion`.
