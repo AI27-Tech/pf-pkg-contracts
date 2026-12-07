@@ -63,6 +63,11 @@ const (
 // al despliegue no existen en la copia. Una muestra con `located_at` anterior al
 // primer enlace del vehículo queda SIN enlace: no se adivina.
 //
+// ALCANCE DE ESA REGLA (DEC-165 #4). Aplica a la SERIE de posiciones y a la
+// traza del viaje. La posición ACTUAL de una unidad usa la última muestra de su
+// vehículo enlazado aunque sea anterior al enlace; una unidad no muestra la
+// posición de un vehículo que ya no es suyo.
+//
 // La unidad no viaja aquí: sale del roster (`unidad.cambiada`, DEC-163 #2).
 type EnlaceMotiveCambiado struct {
 	state         protoimpl.MessageState
