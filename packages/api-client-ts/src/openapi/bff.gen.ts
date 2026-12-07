@@ -2237,27 +2237,66 @@ export interface components {
              * @enum {string}
              */
             frescura: "en_vivo" | "stale";
-            /** @description Qué hace la unidad, aparte de `frescura` (DT-35: ese enum no se amplía). Lo calcula el `bff` con el último `estado_vehiculo`, la velocidad y el umbral de frescura de Catálogos (`obtenerUmbralFrescura`); `tracking` no lo calcula. Reglas y valores en `MovimientoEscolta` (DEC-165 #2). Ausente si ninguna regla aplica (por ejemplo, una muestra sin `estado_vehiculo`; está pendiente de definir en DEC-165). */
+            /** @description Qué hace la unidad, aparte de `frescura` (DT-35: ese enum no se amplía). Lo calcula el `bff` con el último `estado_vehiculo`, la velocidad y el umbral de frescura de Catálogos. Tabla y orden de evaluación en `MovimientoEscolta` (DEC-165 #2). Ausente cuando la tabla da «omitido» o no hay umbral disponible. */
             movimiento?: components["schemas"]["MovimientoEscolta"];
         };
         /**
-         * @description Qué hace la unidad (DEC-165 #2). Es un campo aparte de `frescura`. Lo calcula `bff` con el último `estado_vehiculo` (`on`, `off`, `moving`), la velocidad y el umbral de frescura de Catálogos; si una muestra cumple más de una regla, `estacionado` prevalece porque no depende de la antigüedad.
+         * @description Qué hace la unidad (DEC-165 #2). Es un campo aparte de `frescura`. Lo
+         *     calcula `bff` con el último `estado_vehiculo`, la velocidad y el umbral
+         *     de frescura de Catálogos. Las reglas son una tabla total y determinista:
+         *     cada combinación de estado, velocidad y antigüedad tiene una sola
+         *     salida, y se evalúan en este orden (la primera que aplica gana):
          *
-         *     - `estacionado`: último estado `off` y velocidad 0, sin importar la
-         *       antigüedad de la muestra. Un vehículo con el motor apagado deja de
-         *       reportar y no está «sin señal».
+         *     1. Estado `off` y velocidad 0: `estacionado`, con cualquier antigüedad.
+         *     2. Sin umbral de Catálogos disponible: se omite `movimiento`. `bff` no
+         *        puede decidir `sin_senal`, `en_marcha` ni `detenido` sin umbral;
+         *        `estacionado` (regla 1) no depende de él.
+         *     3. Muestra fuera del umbral: `sin_senal`, con cualquier otro estado
+         *        (incluidos ausente y desconocido) y cualquier velocidad.
+         *     4. Estado `moving` o velocidad mayor que 0: `en_marcha`.
+         *     5. Velocidad 0: `detenido`.
+         *     6. Cualquier otro caso (velocidad `null` sin estado `moving`): se omite.
          *
-         *     - `en_marcha`: muestra dentro del umbral y estado `moving` o velocidad
-         *       mayor que 0.
+         *     «Dentro del umbral» es `antigüedad ≤ umbral`, el mismo borde que
+         *     `frescura`. Estado ausente o desconocido es el que no es `on`, `off` ni
+         *     `moving`; el texto se compara en minúsculas y sin espacios. «Velocidad 0»
+         *     admite una tolerancia de ruido de GPS que define `bff`; el contrato no
+         *     fija su valor.
          *
-         *     - `detenido`: muestra dentro del umbral, velocidad 0 y estado `on`
-         *       (motor encendido sin avanzar).
+         *     | Estado | Velocidad | Dentro del umbral | Fuera del umbral |
+         *     | --- | --- | --- | --- |
+         *     | `on` | 0 | `detenido` | `sin_senal` |
+         *     | `on` | > 0 | `en_marcha` | `sin_senal` |
+         *     | `on` | `null` | omitido | `sin_senal` |
+         *     | `off` | 0 | `estacionado` | `estacionado` |
+         *     | `off` | > 0 | `en_marcha` | `sin_senal` |
+         *     | `off` | `null` | omitido | `sin_senal` |
+         *     | `moving` | 0 | `en_marcha` | `sin_senal` |
+         *     | `moving` | > 0 | `en_marcha` | `sin_senal` |
+         *     | `moving` | `null` | `en_marcha` | `sin_senal` |
+         *     | ausente | 0 | `detenido` | `sin_senal` |
+         *     | ausente | > 0 | `en_marcha` | `sin_senal` |
+         *     | ausente | `null` | omitido | `sin_senal` |
+         *     | desconocido | 0 | `detenido` | `sin_senal` |
+         *     | desconocido | > 0 | `en_marcha` | `sin_senal` |
+         *     | desconocido | `null` | omitido | `sin_senal` |
          *
-         *     - `sin_senal`: muestra fuera del umbral y último estado `moving` u `on`.
-         *       Puede indicar un gateway desconectado.
+         *     «Omitido» significa que el campo `movimiento` no viaja.
          *
+         *     Notas:
          *
-         *     Texto para el cliente con `estacionado`: «Estacionado desde HH:MM», sin «Sin actualizar» (la hora sale de `located_at`, la última muestra). Los textos de los otros tres quedan por confirmar.
+         *     - `estacionado` no tiene tope de antigüedad, por decisión del Lead
+         *       («quedarnos con eso hasta que se vea movimiento»). Una pérdida de
+         *       señal con el motor apagado no se distingue de estar estacionado. Si
+         *       `sin_senal` genera alerta al monitorista sigue pendiente de DEC-165.
+         *     - Un vehículo con el motor apagado deja de reportar y no está «sin
+         *       señal»; por eso `estacionado` va primero.
+         *     - `off` con velocidad > 0 es un caso de transición: dentro del umbral
+         *       `en_marcha`, fuera `sin_senal`.
+         *     - Texto para el cliente con `estacionado`: «Estacionado desde HH:MM»,
+         *       sin «Sin actualizar». La hora es la de `located_at` de la última
+         *       muestra, en `America/Mexico_City`. Los textos de los otros tres
+         *       quedan por confirmar.
          * @enum {string}
          */
         MovimientoEscolta: "en_marcha" | "detenido" | "estacionado" | "sin_senal";
@@ -2316,9 +2355,9 @@ export interface components {
             velocidad?: number | null;
             /** @description Estado del vehículo del proveedor; no es estado del viaje. */
             estado_vehiculo?: string;
-            /** @description Dirección legible que manda el proveedor con la posición (DEC-165 #5); `null` si no la mandó. Es dato sensible igual que las coordenadas: solo la lee el panel interno, con los mismos roles que `listarPosicionesViaje`. Nunca llega al cliente: no existe en `PosicionEscoltaCliente` ni en ninguna respuesta de audiencia Cliente. */
-            direccion: string | null;
-            /** @description Qué hace la unidad, aparte de `frescura` (DT-35: ese enum no se amplía). Lo calcula el `bff` con el último `estado_vehiculo`, la velocidad y el umbral de frescura de Catálogos (`obtenerUmbralFrescura`); `tracking` no lo calcula. Reglas y valores en `MovimientoEscolta` (DEC-165 #2). Ausente si ninguna regla aplica (por ejemplo, una muestra sin `estado_vehiculo`; está pendiente de definir en DEC-165). */
+            /** @description Dirección legible que manda el proveedor con la posición (DEC-165 #5). Opcional y nullable, como `rumbo` y `velocidad`: ausente o `null` si el proveedor no la mandó o el servicio que responde no la entrega. Es dato sensible, más que las coordenadas: puede coincidir con un domicilio o con la instalación de otro cliente. Solo la lee el panel interno, con los mismos roles que ya leen coordenadas en `listarPosicionesViaje`. Nunca llega al cliente: no existe en `PosicionEscoltaCliente` ni en ninguna respuesta de audiencia Cliente. No debe escribirse en logs. */
+            direccion?: string | null;
+            /** @description Qué hace la unidad, aparte de `frescura` (DT-35: ese enum no se amplía). Lo calcula el `bff` con el último `estado_vehiculo`, la velocidad y el umbral de frescura de Catálogos. Tabla y orden de evaluación en `MovimientoEscolta` (DEC-165 #2). Ausente cuando la tabla da «omitido» o no hay umbral disponible. */
             movimiento?: components["schemas"]["MovimientoEscolta"];
         };
         /** @description Expediente de exportación de un viaje. Lo compone `bff` leyendo de `operacion`. No contiene cuenta espejo ni `clave_amago` (no existen en el modelo V1, DEC-009/DEC-039). */

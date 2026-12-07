@@ -4557,40 +4557,77 @@ components:
           description: >-
             Qué hace la unidad, aparte de `frescura` (DT-35: ese enum no se
             amplía). Lo calcula el `bff` con el último `estado_vehiculo`, la
-            velocidad y el umbral de frescura de Catálogos
-            (`obtenerUmbralFrescura`); `tracking` no lo calcula. Reglas y
-            valores en `MovimientoEscolta` (DEC-165 #2). Ausente si ninguna
-            regla aplica (por ejemplo, una muestra sin `estado_vehiculo`; está
-            pendiente de definir en DEC-165).
+            velocidad y el umbral de frescura de Catálogos. Tabla y orden de
+            evaluación en `MovimientoEscolta` (DEC-165 #2). Ausente cuando la
+            tabla da «omitido» o no hay umbral disponible.
 
     MovimientoEscolta:
       type: string
       enum: [en_marcha, detenido, estacionado, sin_senal]
-      description: >-
+      # Prefijo propio: un enum futuro de `bff` con alguno de estos valores no
+      # debe renombrar las constantes ya publicadas (git-workflow §8).
+      x-enum-varnames:
+      - MovimientoEnMarcha
+      - MovimientoDetenido
+      - MovimientoEstacionado
+      - MovimientoSinSenal
+      description: |-
         Qué hace la unidad (DEC-165 #2). Es un campo aparte de `frescura`. Lo
-        calcula `bff` con el último `estado_vehiculo` (`on`, `off`, `moving`), la
-        velocidad y el umbral de frescura de Catálogos; si una muestra cumple
-        más de una regla, `estacionado` prevalece porque no depende de la
-        antigüedad.
+        calcula `bff` con el último `estado_vehiculo`, la velocidad y el umbral
+        de frescura de Catálogos. Las reglas son una tabla total y determinista:
+        cada combinación de estado, velocidad y antigüedad tiene una sola
+        salida, y se evalúan en este orden (la primera que aplica gana):
 
+        1. Estado `off` y velocidad 0: `estacionado`, con cualquier antigüedad.
+        2. Sin umbral de Catálogos disponible: se omite `movimiento`. `bff` no
+           puede decidir `sin_senal`, `en_marcha` ni `detenido` sin umbral;
+           `estacionado` (regla 1) no depende de él.
+        3. Muestra fuera del umbral: `sin_senal`, con cualquier otro estado
+           (incluidos ausente y desconocido) y cualquier velocidad.
+        4. Estado `moving` o velocidad mayor que 0: `en_marcha`.
+        5. Velocidad 0: `detenido`.
+        6. Cualquier otro caso (velocidad `null` sin estado `moving`): se omite.
 
-        - `estacionado`: último estado `off` y velocidad 0, sin importar la
-          antigüedad de la muestra. Un vehículo con el motor apagado deja de
-          reportar y no está «sin señal».
+        «Dentro del umbral» es `antigüedad ≤ umbral`, el mismo borde que
+        `frescura`. Estado ausente o desconocido es el que no es `on`, `off` ni
+        `moving`; el texto se compara en minúsculas y sin espacios. «Velocidad 0»
+        admite una tolerancia de ruido de GPS que define `bff`; el contrato no
+        fija su valor.
 
-        - `en_marcha`: muestra dentro del umbral y estado `moving` o velocidad
-          mayor que 0.
+        | Estado | Velocidad | Dentro del umbral | Fuera del umbral |
+        | --- | --- | --- | --- |
+        | `on` | 0 | `detenido` | `sin_senal` |
+        | `on` | > 0 | `en_marcha` | `sin_senal` |
+        | `on` | `null` | omitido | `sin_senal` |
+        | `off` | 0 | `estacionado` | `estacionado` |
+        | `off` | > 0 | `en_marcha` | `sin_senal` |
+        | `off` | `null` | omitido | `sin_senal` |
+        | `moving` | 0 | `en_marcha` | `sin_senal` |
+        | `moving` | > 0 | `en_marcha` | `sin_senal` |
+        | `moving` | `null` | `en_marcha` | `sin_senal` |
+        | ausente | 0 | `detenido` | `sin_senal` |
+        | ausente | > 0 | `en_marcha` | `sin_senal` |
+        | ausente | `null` | omitido | `sin_senal` |
+        | desconocido | 0 | `detenido` | `sin_senal` |
+        | desconocido | > 0 | `en_marcha` | `sin_senal` |
+        | desconocido | `null` | omitido | `sin_senal` |
 
-        - `detenido`: muestra dentro del umbral, velocidad 0 y estado `on`
-          (motor encendido sin avanzar).
+        «Omitido» significa que el campo `movimiento` no viaja.
 
-        - `sin_senal`: muestra fuera del umbral y último estado `moving` u `on`.
-          Puede indicar un gateway desconectado.
+        Notas:
 
-
-        Texto para el cliente con `estacionado`: «Estacionado desde HH:MM»,
-        sin «Sin actualizar» (la hora sale de `located_at`, la última muestra).
-        Los textos de los otros tres quedan por confirmar.
+        - `estacionado` no tiene tope de antigüedad, por decisión del Lead
+          («quedarnos con eso hasta que se vea movimiento»). Una pérdida de
+          señal con el motor apagado no se distingue de estar estacionado. Si
+          `sin_senal` genera alerta al monitorista sigue pendiente de DEC-165.
+        - Un vehículo con el motor apagado deja de reportar y no está «sin
+          señal»; por eso `estacionado` va primero.
+        - `off` con velocidad > 0 es un caso de transición: dentro del umbral
+          `en_marcha`, fuera `sin_senal`.
+        - Texto para el cliente con `estacionado`: «Estacionado desde HH:MM»,
+          sin «Sin actualizar». La hora es la de `located_at` de la última
+          muestra, en `America/Mexico_City`. Los textos de los otros tres
+          quedan por confirmar.
 
     UmbralFrescura:
       type: object
@@ -4637,7 +4674,7 @@ components:
     PosicionUnidad:
       type: object
       additionalProperties: false
-      required: [unidad_id, fuente, objeto, lat, lon, located_at, received_at, direccion]
+      required: [unidad_id, fuente, objeto, lat, lon, located_at, received_at]
       description: >-
         Última posición de una unidad. Solo datos de posición: nunca
         `vehicle_id`, `gps_id` ni el payload crudo del proveedor.
@@ -4687,21 +4724,22 @@ components:
           nullable: true
           description: >-
             Dirección legible que manda el proveedor con la posición (DEC-165
-            #5); `null` si no la mandó. Es dato sensible igual que las
-            coordenadas: solo la lee el panel interno, con los mismos roles que
+            #5). Opcional y nullable, como `rumbo` y `velocidad`: ausente o
+            `null` si el proveedor no la mandó o el servicio que responde no la
+            entrega. Es dato sensible, más que las coordenadas: puede coincidir
+            con un domicilio o con la instalación de otro cliente. Solo la lee
+            el panel interno, con los mismos roles que ya leen coordenadas en
             `listarPosicionesViaje`. Nunca llega al cliente: no existe en
             `PosicionEscoltaCliente` ni en ninguna respuesta de audiencia
-            Cliente.
+            Cliente. No debe escribirse en logs.
         movimiento:
           allOf: [{$ref: "#/components/schemas/MovimientoEscolta"}]
           description: >-
             Qué hace la unidad, aparte de `frescura` (DT-35: ese enum no se
             amplía). Lo calcula el `bff` con el último `estado_vehiculo`, la
-            velocidad y el umbral de frescura de Catálogos
-            (`obtenerUmbralFrescura`); `tracking` no lo calcula. Reglas y
-            valores en `MovimientoEscolta` (DEC-165 #2). Ausente si ninguna
-            regla aplica (por ejemplo, una muestra sin `estado_vehiculo`; está
-            pendiente de definir en DEC-165).
+            velocidad y el umbral de frescura de Catálogos. Tabla y orden de
+            evaluación en `MovimientoEscolta` (DEC-165 #2). Ausente cuando la
+            tabla da «omitido» o no hay umbral disponible.
 
     # --- Descarga del expediente de UN viaje (E6-T3). Composición de ficha +
     #     bitácora + auditoría relevante, leída de `operacion`. Solo campos

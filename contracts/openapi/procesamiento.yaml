@@ -11,7 +11,7 @@
 # En `tracer.53` (E2-T12, DEC-163) se suma la lectura de los vehículos de Motive
 # vistos sin enlazar. El enlace se escribe en `catalogos`, no aquí.
 #
-# En `tracer.54` (E2-T13, DEC-165) la posición suma `direccion` (solo Interna).
+# En `tracer.54` (E2-T13, DEC-165) la posición suma `direccion` (opcional; solo se entrega a la audiencia Interna).
 #
 # FUERA: la traza histórica, la frescura calculada (DEC-159 #16.9: C muestra hora
 # y antigüedad, sin `Stale`; la antigüedad la calcula el consumidor desde
@@ -83,7 +83,10 @@ paths:
         proyección de este servicio coincide con el tenant del token; si no
         coincide, `404`, igual que un viaje inexistente, para no revelar que
         existe. Con cualquier otra audiencia, `403` (DT-32 punto 3). La respuesta
-        es la misma para ambas audiencias: `bff` la mapea a la forma del cliente
+        tiene la misma forma para ambas audiencias, con una excepción: el
+        servicio OMITE `direccion` (no la manda, ni siquiera `null`) cuando la
+        audiencia es Cliente, y solo la entrega a la audiencia Interna con los
+        roles que ya leen posiciones. `bff` la mapea a la forma del cliente
         (`PosicionEscoltaCliente`) sin `unidad_id` ni datos internos.
       responses:
         "200":
@@ -197,7 +200,7 @@ components:
     PosicionUnidad:
       type: object
       additionalProperties: false
-      required: [unidad_id, fuente, objeto, lat, lon, located_at, received_at, direccion]
+      required: [unidad_id, fuente, objeto, lat, lon, located_at, received_at]
       description: >-
         Última posición de una unidad. Solo datos de posición: nunca
         `vehicle_id`, `gps_id` ni el payload crudo del proveedor.
@@ -247,8 +250,12 @@ components:
           nullable: true
           description: >-
             Dirección legible que manda el proveedor con la posición (DEC-165
-            #5); `null` si no la mandó. `tracking` la guarda y la expone solo
-            a la audiencia Interna, con los mismos roles que esta lectura. Es
-            dato sensible igual que las coordenadas. `bff` nunca la reenvía al
-            cliente. `movimiento` no se calcula aquí: lo calcula `bff` con
-            `estado_vehiculo`, `velocidad` y el umbral de frescura.
+            #5). Opcional y nullable, como `rumbo` y `velocidad`: `null` u
+            omitida si el proveedor no la mandó. Regla del contrato: el
+            servicio la OMITE (no la manda, ni siquiera `null`) cuando la
+            audiencia es Cliente, y solo la entrega a la audiencia Interna con
+            los mismos roles que esta lectura. Es dato sensible, más que las
+            coordenadas: puede coincidir con un domicilio o con la instalación
+            de otro cliente. No debe escribirse en logs. `bff` nunca la
+            reenvía al cliente. `movimiento` no se calcula aquí: lo calcula
+            `bff` con `estado_vehiculo`, `velocidad` y el umbral de frescura.
