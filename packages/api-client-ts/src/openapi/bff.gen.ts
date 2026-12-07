@@ -1881,9 +1881,33 @@ export interface paths {
         get: operations["obtenerUmbralFrescura"];
         /**
          * Fijar el umbral de frescura de la posición GPS (audiencia interna).
-         * @description Reenvía a `catalogos.fijarUmbralFrescura`. Solo audiencia Interno. Escriben `administrador` y `coordinador` (DEC-152); el resto de los roles internos y el Cliente reciben `403`.
+         * @description Reenvía a `catalogos.fijarUmbralFrescura`. Solo audiencia Interno. Escriben `administrador` y `coordinador` (DEC-152); el resto de los roles internos y el Cliente reciben `403`. Desde `tracer.55`, `catalogos` también publica `parametro.cambiado` con cada cambio (la forma de la operación no cambia). El máximo es 2147483647 (límite int32 de `parametro.cambiado`): con un valor mayor responde 400. El `cambiado_en` de `parametro.cambiado` es estrictamente creciente por `nombre` (si el reloj no supera al último, usa el último + 1 µs).
          */
         put: operations["fijarUmbralFrescura"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parametros/alerta-sin-senal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Leer el tiempo de alerta de pérdida de señal (audiencia interna).
+         * @description Reenvía a `catalogos.obtenerUmbralAlertaSinSenal`. Solo audiencia Interno: el Cliente recibe `403` (tampoco ve la condición `SIN_SENAL`, DEC-166 #8). Leen todos los roles internos. Valor inicial 60 s (1 minuto, DEC-166 #5).
+         */
+        get: operations["obtenerUmbralAlertaSinSenal"];
+        /**
+         * Fijar el tiempo de alerta de pérdida de señal (audiencia interna).
+         * @description Reenvía a `catalogos.fijarUmbralAlertaSinSenal`. Solo audiencia Interno. Escriben `administrador` y `coordinador` (DEC-166 #5); el resto de los roles internos y el Cliente reciben `403`. Publica `parametro.cambiado` (`nombre` `alerta_sin_senal`). El máximo es 2147483647 (límite int32 de `parametro.cambiado`): con un valor mayor responde 400. El `cambiado_en` de `parametro.cambiado` es estrictamente creciente por `nombre` (si el reloj no supera al último, usa el último + 1 µs).
+         */
+        put: operations["fijarUmbralAlertaSinSenal"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2260,8 +2284,9 @@ export interface components {
          *     «Dentro del umbral» es `antigüedad ≤ umbral`, el mismo borde que
          *     `frescura`. Estado ausente o desconocido es el que no es `on`, `off` ni
          *     `moving`; el texto se compara en minúsculas y sin espacios. «Velocidad 0»
-         *     admite una tolerancia de ruido de GPS que define `bff`; el contrato no
-         *     fija su valor.
+         *     es EXACTAMENTE 0 (tolerancia 0); `null` no es 0. Lo fija el contrato
+         *     para `bff` y para `procesamiento` (detección de `sin_senal.*`), no cada
+         *     servicio.
          *
          *     | Estado | Velocidad | Dentro del umbral | Fuera del umbral |
          *     | --- | --- | --- | --- |
@@ -2287,8 +2312,11 @@ export interface components {
          *
          *     - `estacionado` no tiene tope de antigüedad, por decisión del Lead
          *       («quedarnos con eso hasta que se vea movimiento»). Una pérdida de
-         *       señal con el motor apagado no se distingue de estar estacionado. Si
-         *       `sin_senal` genera alerta al monitorista sigue pendiente de DEC-165.
+         *       señal con el motor apagado no se distingue de estar estacionado.
+         *     - `sin_senal` de este campo es solo de visualización y usa el umbral de
+         *       frescura. La alerta al monitorista es otra cosa (DEC-166): la
+         *       condición `SIN_SENAL` del viaje, que `tracking` detecta con su propio
+         *       tiempo de alerta (60 s al inicio) y no depende de este campo.
          *     - Con el motor apagado la posición actual del proveedor deja de
          *       actualizarse (se queda en el evento de apagado, aunque el gateway
          *       sigue mandando un punto cada 5 minutos que esa lectura no
@@ -2305,13 +2333,24 @@ export interface components {
         MovimientoEscolta: "en_marcha" | "detenido" | "estacionado" | "sin_senal";
         /** @description Umbral de frescura de la posición GPS (DEC-159 #16.12). Valor inicial 300 s. */
         UmbralFrescura: {
-            /** @description Segundos desde `located_at` a partir de los cuales la posición es `stale`. Valor inicial 300 (5 minutos). Sin máximo definido. */
+            /** @description Segundos desde `located_at` a partir de los cuales la posición es `stale`. Valor inicial 300 (5 minutos). Máximo 2147483647 (límite int32 de `parametro.cambiado`); `fijarUmbralFrescura` responde 400 con un valor mayor. */
             umbral_segundos: number;
             /** @description Último cambio del umbral; solo lectura. */
             readonly actualizado_en: components["schemas"]["MarcaTiempo"];
         };
         UmbralFrescuraEntrada: {
-            /** @description Nuevo umbral en segundos. Sin máximo definido. */
+            /** @description Nuevo umbral en segundos. Máximo 2147483647 (límite int32 de `parametro.cambiado`); un valor mayor responde 400. */
+            umbral_segundos: number;
+        };
+        /** @description Tiempo de alerta de pérdida de señal (DEC-166 #5). Valor inicial 60 s. */
+        UmbralAlertaSinSenal: {
+            /** @description Segundos sin posición nueva, contados desde `located_at` de la última, a partir de los cuales una unidad en marcha cuenta como sin señal. Valor inicial 60 (1 minuto). */
+            umbral_segundos: number;
+            /** @description Último cambio del tiempo de alerta; solo lectura. */
+            readonly actualizado_en: components["schemas"]["MarcaTiempo"];
+        };
+        UmbralAlertaSinSenalEntrada: {
+            /** @description Nuevo tiempo de alerta en segundos. */
             umbral_segundos: number;
         };
         PosicionesViaje: {
@@ -6899,6 +6938,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UmbralFrescura"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
+        };
+    };
+    obtenerUmbralAlertaSinSenal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tiempo de alerta vigente. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UmbralAlertaSinSenal"];
+                };
+            };
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
+        };
+    };
+    fijarUmbralAlertaSinSenal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UmbralAlertaSinSenalEntrada"];
+            };
+        };
+        responses: {
+            /** @description Tiempo de alerta fijado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UmbralAlertaSinSenal"];
                 };
             };
             400: components["responses"]["SolicitudInvalida"];

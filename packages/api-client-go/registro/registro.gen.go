@@ -347,6 +347,30 @@ var Tipos = []TipoEvento{
 		Agregado:             "unidad_id",
 		Sensibilidad:         SensibilidadAmplia,
 	},
+	{
+		Tipo:                 "sin_senal.detectado",
+		Version:              1,
+		Productor:            "procesamiento",
+		ConsumidoresDurables: []string{"operacion"},
+		Agregado:             "viaje_id",
+		Sensibilidad:         SensibilidadAmplia,
+	},
+	{
+		Tipo:                 "sin_senal.recuperado",
+		Version:              1,
+		Productor:            "procesamiento",
+		ConsumidoresDurables: []string{"operacion"},
+		Agregado:             "viaje_id",
+		Sensibilidad:         SensibilidadAmplia,
+	},
+	{
+		Tipo:                 "parametro.cambiado",
+		Version:              1,
+		Productor:            "catalogos",
+		ConsumidoresDurables: []string{"procesamiento"},
+		Agregado:             "nombre",
+		Sensibilidad:         SensibilidadAmplia,
+	},
 }
 
 // PorTipo indexa el registro por nombre de tipo.

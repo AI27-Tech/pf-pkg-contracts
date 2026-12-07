@@ -346,6 +346,30 @@ export const TIPOS_EVENTO: readonly TipoEvento[] = [
     agregado: "unidad_id",
     sensibilidad: Sensibilidad.Amplia,
   },
+  {
+    tipo: "sin_senal.detectado",
+    version: 1,
+    productor: "procesamiento",
+    consumidoresDurables: ["operacion"],
+    agregado: "viaje_id",
+    sensibilidad: Sensibilidad.Amplia,
+  },
+  {
+    tipo: "sin_senal.recuperado",
+    version: 1,
+    productor: "procesamiento",
+    consumidoresDurables: ["operacion"],
+    agregado: "viaje_id",
+    sensibilidad: Sensibilidad.Amplia,
+  },
+  {
+    tipo: "parametro.cambiado",
+    version: 1,
+    productor: "catalogos",
+    consumidoresDurables: ["procesamiento"],
+    agregado: "nombre",
+    sensibilidad: Sensibilidad.Amplia,
+  },
 ];
 
 const porTipo: ReadonlyMap<string, TipoEvento> = new Map(
