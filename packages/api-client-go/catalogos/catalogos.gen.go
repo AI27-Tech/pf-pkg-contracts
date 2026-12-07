@@ -401,6 +401,21 @@ type SlaEntrada struct {
 // TipoCatalogo Cuál de los catálogos de tipo de V1 se consulta o administra. Agregar una lista futura es un valor más de este enum, no una ruta nueva.
 type TipoCatalogo string
 
+// UmbralAlertaSinSenal Tiempo de alerta de pérdida de señal (DEC-166 #5). Valor inicial 60 s.
+type UmbralAlertaSinSenal struct {
+	// ActualizadoEn Último cambio del tiempo de alerta; solo lectura.
+	ActualizadoEn *MarcaTiempo `json:"actualizado_en,omitempty"`
+
+	// UmbralSegundos Segundos sin posición nueva, contados desde `located_at` de la última, a partir de los cuales una unidad en marcha cuenta como sin señal. Valor inicial 60 (1 minuto).
+	UmbralSegundos int `json:"umbral_segundos"`
+}
+
+// UmbralAlertaSinSenalEntrada defines model for UmbralAlertaSinSenalEntrada.
+type UmbralAlertaSinSenalEntrada struct {
+	// UmbralSegundos Nuevo tiempo de alerta en segundos.
+	UmbralSegundos int `json:"umbral_segundos"`
+}
+
 // UmbralFrescura Umbral de frescura de la posición GPS (DEC-159 #16.12). Valor inicial 300 s.
 type UmbralFrescura struct {
 	// ActualizadoEn Último cambio del umbral; solo lectura.
@@ -631,6 +646,9 @@ type CrearCustodioJSONRequestBody = CustodioEntrada
 // ActualizarCustodioJSONRequestBody defines body for ActualizarCustodio for application/json ContentType.
 type ActualizarCustodioJSONRequestBody = CustodioCambios
 
+// FijarUmbralAlertaSinSenalJSONRequestBody defines body for FijarUmbralAlertaSinSenal for application/json ContentType.
+type FijarUmbralAlertaSinSenalJSONRequestBody = UmbralAlertaSinSenalEntrada
+
 // FijarUmbralFrescuraJSONRequestBody defines body for FijarUmbralFrescura for application/json ContentType.
 type FijarUmbralFrescuraJSONRequestBody = UmbralFrescuraEntrada
 
@@ -791,6 +809,14 @@ type ClientInterface interface {
 
 	// ListarGps request
 	ListarGps(ctx context.Context, params *ListarGpsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ObtenerUmbralAlertaSinSenal request
+	ObtenerUmbralAlertaSinSenal(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FijarUmbralAlertaSinSenalWithBody request with any body
+	FijarUmbralAlertaSinSenalWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	FijarUmbralAlertaSinSenal(ctx context.Context, body FijarUmbralAlertaSinSenalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ObtenerUmbralFrescura request
 	ObtenerUmbralFrescura(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1139,6 +1165,42 @@ func (c *Client) ListarEnlacesMotive(ctx context.Context, params *ListarEnlacesM
 
 func (c *Client) ListarGps(ctx context.Context, params *ListarGpsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListarGpsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ObtenerUmbralAlertaSinSenal(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewObtenerUmbralAlertaSinSenalRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) FijarUmbralAlertaSinSenalWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFijarUmbralAlertaSinSenalRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) FijarUmbralAlertaSinSenal(ctx context.Context, body FijarUmbralAlertaSinSenalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFijarUmbralAlertaSinSenalRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2268,6 +2330,73 @@ func NewListarGpsRequest(server string, params *ListarGpsParams) (*http.Request,
 	return req, nil
 }
 
+// NewObtenerUmbralAlertaSinSenalRequest generates requests for ObtenerUmbralAlertaSinSenal
+func NewObtenerUmbralAlertaSinSenalRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/parametros/alerta-sin-senal")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewFijarUmbralAlertaSinSenalRequest calls the generic FijarUmbralAlertaSinSenal builder with application/json body
+func NewFijarUmbralAlertaSinSenalRequest(server string, body FijarUmbralAlertaSinSenalJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewFijarUmbralAlertaSinSenalRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewFijarUmbralAlertaSinSenalRequestWithBody generates requests for FijarUmbralAlertaSinSenal with any type of body
+func NewFijarUmbralAlertaSinSenalRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/parametros/alerta-sin-senal")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewObtenerUmbralFrescuraRequest generates requests for ObtenerUmbralFrescura
 func NewObtenerUmbralFrescuraRequest(server string) (*http.Request, error) {
 	var err error
@@ -3010,6 +3139,14 @@ type ClientWithResponsesInterface interface {
 	// ListarGpsWithResponse request
 	ListarGpsWithResponse(ctx context.Context, params *ListarGpsParams, reqEditors ...RequestEditorFn) (*ListarGpsResponse, error)
 
+	// ObtenerUmbralAlertaSinSenalWithResponse request
+	ObtenerUmbralAlertaSinSenalWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ObtenerUmbralAlertaSinSenalResponse, error)
+
+	// FijarUmbralAlertaSinSenalWithBodyWithResponse request with any body
+	FijarUmbralAlertaSinSenalWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FijarUmbralAlertaSinSenalResponse, error)
+
+	FijarUmbralAlertaSinSenalWithResponse(ctx context.Context, body FijarUmbralAlertaSinSenalJSONRequestBody, reqEditors ...RequestEditorFn) (*FijarUmbralAlertaSinSenalResponse, error)
+
 	// ObtenerUmbralFrescuraWithResponse request
 	ObtenerUmbralFrescuraWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ObtenerUmbralFrescuraResponse, error)
 
@@ -3491,6 +3628,55 @@ func (r ListarGpsResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ListarGpsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ObtenerUmbralAlertaSinSenalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *UmbralAlertaSinSenal
+	JSON401      *NoAutorizado
+	JSON403      *Prohibido
+}
+
+// Status returns HTTPResponse.Status
+func (r ObtenerUmbralAlertaSinSenalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ObtenerUmbralAlertaSinSenalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type FijarUmbralAlertaSinSenalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *UmbralAlertaSinSenal
+	JSON400      *SolicitudInvalida
+	JSON401      *NoAutorizado
+	JSON403      *Prohibido
+}
+
+// Status returns HTTPResponse.Status
+func (r FijarUmbralAlertaSinSenalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FijarUmbralAlertaSinSenalResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -4065,6 +4251,32 @@ func (c *ClientWithResponses) ListarGpsWithResponse(ctx context.Context, params 
 		return nil, err
 	}
 	return ParseListarGpsResponse(rsp)
+}
+
+// ObtenerUmbralAlertaSinSenalWithResponse request returning *ObtenerUmbralAlertaSinSenalResponse
+func (c *ClientWithResponses) ObtenerUmbralAlertaSinSenalWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ObtenerUmbralAlertaSinSenalResponse, error) {
+	rsp, err := c.ObtenerUmbralAlertaSinSenal(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseObtenerUmbralAlertaSinSenalResponse(rsp)
+}
+
+// FijarUmbralAlertaSinSenalWithBodyWithResponse request with arbitrary body returning *FijarUmbralAlertaSinSenalResponse
+func (c *ClientWithResponses) FijarUmbralAlertaSinSenalWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FijarUmbralAlertaSinSenalResponse, error) {
+	rsp, err := c.FijarUmbralAlertaSinSenalWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFijarUmbralAlertaSinSenalResponse(rsp)
+}
+
+func (c *ClientWithResponses) FijarUmbralAlertaSinSenalWithResponse(ctx context.Context, body FijarUmbralAlertaSinSenalJSONRequestBody, reqEditors ...RequestEditorFn) (*FijarUmbralAlertaSinSenalResponse, error) {
+	rsp, err := c.FijarUmbralAlertaSinSenal(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFijarUmbralAlertaSinSenalResponse(rsp)
 }
 
 // ObtenerUmbralFrescuraWithResponse request returning *ObtenerUmbralFrescuraResponse
@@ -5063,6 +5275,93 @@ func ParseListarGpsResponse(rsp *http.Response) (*ListarGpsResponse, error) {
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest NoAutorizado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Prohibido
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseObtenerUmbralAlertaSinSenalResponse parses an HTTP response from a ObtenerUmbralAlertaSinSenalWithResponse call
+func ParseObtenerUmbralAlertaSinSenalResponse(rsp *http.Response) (*ObtenerUmbralAlertaSinSenalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ObtenerUmbralAlertaSinSenalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UmbralAlertaSinSenal
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest NoAutorizado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Prohibido
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFijarUmbralAlertaSinSenalResponse parses an HTTP response from a FijarUmbralAlertaSinSenalWithResponse call
+func ParseFijarUmbralAlertaSinSenalResponse(rsp *http.Response) (*FijarUmbralAlertaSinSenalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FijarUmbralAlertaSinSenalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UmbralAlertaSinSenal
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SolicitudInvalida
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest NoAutorizado

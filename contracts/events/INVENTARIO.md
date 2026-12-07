@@ -68,6 +68,9 @@ Reglas que este inventario materializa:
 | `posicion.normalizada` | 1 | `procesamiento` | `procesamiento` | `unidad_id` si existe, si no `fuente` + `vehicle_id` | restringida |
 | `enlace_motive.cambiado` | 1 | `catalogos` | `procesamiento` | `enlace_id` | amplia |
 | `unidad.cambiada` | 1 | `operacion` | `procesamiento` | `unidad_id` | amplia |
+| `sin_senal.detectado` | 1 | `procesamiento` | `operacion` | `viaje_id` | amplia |
+| `sin_senal.recuperado` | 1 | `procesamiento` | `operacion` | `viaje_id` | amplia |
+| `parametro.cambiado` | 1 | `catalogos` | `procesamiento` | `nombre` | amplia |
 
 ## Notas por familia
 
@@ -179,14 +182,47 @@ Reglas que este inventario materializa:
     ACTUAL de una unidad usa la última muestra de su vehículo enlazado aunque
     sea anterior al enlace; una unidad no muestra la posición de un vehículo
     que ya no es suyo. Solo aclara el texto: los eventos no cambian.
+- **Alerta de pérdida de señal (`sin_senal.detectado`, `sin_senal.recuperado`) y
+  parámetros (`parametro.cambiado`)** (`tracer.55`, E2-T14, DEC-166). Salen del
+  tema reservado `[sin_senal, telemetria, push]`; quedan reservados
+  `telemetria` y `push`.
+  - **Nivel viaje.** `procesamiento` (desplegable `tracking`) agrega por viaje
+    (DEC-166 #13): `sin_senal.detectado` al pasar de ninguna unidad sin señal a
+    alguna, `sin_senal.recuperado` al pasar de alguna a ninguna. El payload es
+    mínimo: `viaje_id`, `unidades_ids` (las unidades afectadas en ese instante)
+    y el instante (`detectado_en` / `recuperado_en`). `operacion` es el
+    consumidor durable y abre y cierra la condición `SIN_SENAL`; es idempotente
+    por (`viaje_id`, instante) y trata `condicion_ya_abierta` (409) como ya
+    aplicado.
+  - **Regla de detección.** Por cada unidad de un viaje EN CURSO y según su
+    última muestra: si era **en marcha** (velocidad > 0), cuenta como sin señal
+    cuando pasa el tiempo de alerta (`alerta_sin_senal`, 60 s) sin muestra
+    nueva; si era **detenido** (motor encendido, 0 km/h), rige el umbral de
+    frescura (`frescura_posicion`, 300 s) en lugar del tiempo de alerta; una
+    unidad **estacionada** (estado `off` y 0 km/h) NUNCA cuenta. La
+    clasificación es la de `MovimientoEscolta` (reglas 1, 4, 5 y 6, sin la
+    antigüedad).
+  - **Sensibilidad amplia.** Con el criterio de este inventario (identificadores
+    y vigencias de configuración, no posición, ruta ni datos de personas): los
+    eventos solo llevan identificadores e instantes. No llevan coordenadas,
+    dirección ni datos del vehículo de Motive.
+  - **`parametro.cambiado`.** `procesamiento` no lee `catalogos` (DEC-159
+    #16.13) y necesita dos valores, así que `catalogos` los publica: `nombre`
+    (`frescura_posicion` o `alerta_sin_senal`), `valor_segundos` y
+    `cambiado_en`. Cada PUT de cualquiera de los dos lo publica por outbox (esto
+    cambia el comportamiento, no la forma, de `fijarUmbralFrescura`); al
+    arrancar, `catalogos` republica el valor vigente de ambos con su
+    `cambiado_en` ORIGINAL (nunca now()). El consumidor es idempotente por
+    (`nombre`, `cambiado_en`), gana el más reciente y, mientras no recibe
+    ninguno, usa los valores iniciales (300 s y 60 s). Un parámetro nunca fijado
+    no se republica.
 
 ## Fuera del tracer (declarado, NO incluido)
 
 La familia de **bandeja** (revisión de colección) pertenece a la superficie
 restringida y sigue declarada fuera. La familia de **emergencia** (E7) entró en
 `tracer.17` (ver tabla).
-Los eventos de telemetría/tracking (`sin_senal.*`, `telemetria.*`,
-`push.*`) son **V2** y no forman parte de ningún tema, cola ni clave de orden de
+Los eventos de telemetría/tracking (`telemetria.*`, `push.*`) son **V2** y no forman parte de ningún tema, cola ni clave de orden de
 V1 (ADR 20). La familia `posicion.*` entró en `tracer.50` (DEC-159) solo como
-hecho interno de `procesamiento`; no activa `sin_senal`, `telemetria`, `push` ni
-`realtime`.
+hecho interno de `procesamiento`; no activa `telemetria`, `push` ni `realtime`.
+`sin_senal.*` entró en `tracer.55` (E2-T14, DEC-166), solo hacia `operacion`.

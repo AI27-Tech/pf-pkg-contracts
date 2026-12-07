@@ -1,0 +1,56 @@
+// Evento `parametro.cambiado`, publicado por `catalogos` (E2-T14, DEC-166 #5).
+// Superficie AMPLIA: un nombre de parámetro y un número de segundos, sin
+// posición ni datos personales; el mismo criterio que `enlace_motive.cambiado`.
+// Orden por agregado = nombre del parámetro.
+//
+// Consumidor durable: `procesamiento`, que arma su propia copia de los dos
+// parámetros que necesita para detectar la pérdida de señal sin llamar a
+// `catalogos` (DEC-159 #16.13: no hay arista procesamiento -> catalogos).
+// `catalogo.actualizado` no cambia: sigue siendo solo invalidación.
+syntax = "proto3";
+
+package ai27.eventos.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/AI27-Tech/pf-pkg-contracts/packages/api-client-go/eventos/ai27/eventos/v1;eventosv1";
+
+// parametro.cambiado — un parámetro operativo de Catálogos se fijó con un valor.
+// Lleva el valor completo, no un delta.
+//
+// NOMBRES. `nombre` es una cadena libre, como `entidad` en `catalogo.actualizado`,
+// para que agregar un parámetro no sea un cambio de forma. Valores documentados:
+//   - `frescura_posicion`: umbral de frescura de la posición GPS
+//     (`obtenerUmbralFrescura` / `fijarUmbralFrescura`, ruta
+//     `/api/v1/parametros/frescura-posicion`). Valor inicial 300 s.
+//   - `alerta_sin_senal`: tiempo de alerta de pérdida de señal
+//     (`obtenerUmbralAlertaSinSenal` / `fijarUmbralAlertaSinSenal`, ruta
+//     `/api/v1/parametros/alerta-sin-senal`). Valor inicial 60 s.
+// Un `nombre` que el consumidor no conoce se ignora (no es evento venenoso).
+//
+// PUBLICACIÓN. Cada PUT exitoso de cualquiera de los dos parámetros publica
+// este evento por el outbox de `catalogos`, en la misma transacción que el
+// cambio. Esto es un comportamiento nuevo de `fijarUmbralFrescura`; la forma de
+// la operación no cambia.
+//
+// IDEMPOTENCIA Y ORDEN. El consumidor guarda un valor por `nombre` y es
+// idempotente por (`nombre`, `cambiado_en`): reentregar o republicar el mismo no
+// cambia nada, y gana el de `cambiado_en` más reciente aunque llegue
+// desordenado; uno más viejo que el guardado se descarta.
+//
+// ESTADO INICIAL. Mientras el consumidor no haya recibido ninguno para un
+// `nombre`, usa el valor inicial (300 s para `frescura_posicion`, 60 s para
+// `alerta_sin_senal`). Al arrancar, `catalogos` republica el valor vigente de
+// ambos parámetros CON ESTE MISMO evento y conservando su `cambiado_en`
+// ORIGINAL (el `actualizado_en` del parámetro; nunca now()), para que no pise un
+// cambio real posterior. Solo se republica un parámetro que alguien fijó alguna
+// vez: si nunca se fijó no hay `cambiado_en` original y rige el valor inicial.
+// `cambiado_en` no es `Sobre.ocurrido_en`: en una republicación difieren.
+message ParametroCambiado {
+  // Nombre del parámetro. Es el `Sobre.agregado_id`.
+  string nombre = 1;
+  // Valor vigente en segundos. Entero de 32 bits, como en las operaciones.
+  int32 valor_segundos = 2;
+  // Instante del cambio. En una republicación es el original.
+  google.protobuf.Timestamp cambiado_en = 3;
+}

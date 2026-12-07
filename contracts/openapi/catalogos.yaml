@@ -950,6 +950,13 @@ paths:
         `entidad` `parametro` y `entidad_id` `frescura-posicion` en la misma
         transacción (el evento no cambia: `entidad` es una cadena libre). `bff`,
         que lee el umbral, no es consumidor durable de ese evento. No se define un máximo.
+
+        Desde `tracer.55` también publica `parametro.cambiado` (`nombre`
+        `frescura_posicion`, `valor_segundos`, `cambiado_en`) por outbox, en la
+        misma transacción, para que `procesamiento` conozca el umbral sin leer
+        Catálogos (E2-T14, DEC-166). Es un cambio de comportamiento, no de forma:
+        la solicitud y la respuesta son las mismas. Al arrancar, `catalogos`
+        republica el valor vigente con su `actualizado_en` original.
       requestBody:
         required: true
         content:
@@ -961,6 +968,66 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/UmbralFrescura"}
+        "400": {$ref: "_comunes.yaml#/components/responses/SolicitudInvalida"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+
+  # ---------------------------------------------------------------------------
+  # Parámetro operativo: tiempo de alerta de pérdida de señal (DEC-166 #5,
+  # E2-T14, tracer.55). Mismo patrón que el umbral de frescura: recurso de una
+  # sola fila, sin historial. `procesamiento` no lo lee por aquí (no hay arista
+  # procesamiento -> catalogos, DEC-159 #16.13): lo recibe por el evento
+  # `parametro.cambiado`. `catalogos` no revisa rol: la guarda la aplica el `bff`
+  # (escriben `administrador` y `coordinador`).
+  # ---------------------------------------------------------------------------
+  /api/v1/parametros/alerta-sin-senal:
+    get:
+      operationId: obtenerUmbralAlertaSinSenal
+      tags: [parametros]
+      summary: Leer el tiempo de alerta de pérdida de señal.
+      description: >-
+        Devuelve el tiempo vigente: una unidad de un viaje en curso, cuya última
+        posición era de movimiento, que pasa ese tiempo sin reportar abre la
+        condición `SIN_SENAL` del viaje (DEC-166 #4). Si nadie lo ha fijado,
+        devuelve el valor inicial de 60 s (1 minuto, DEC-166 #5). Es distinto del
+        umbral de frescura y no lo reemplaza: con la última posición `detenido`
+        (motor encendido, 0 km/h) rige el umbral de frescura, y una unidad
+        estacionada nunca cuenta (DEC-166 #12 y #7). Lo leen las audiencias
+        internas y los servicios (`bff`).
+      responses:
+        "200":
+          description: Tiempo de alerta vigente.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UmbralAlertaSinSenal"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+    put:
+      operationId: fijarUmbralAlertaSinSenal
+      tags: [parametros]
+      summary: Fijar el tiempo de alerta de pérdida de señal.
+      description: >-
+        Reemplaza el tiempo de alerta. Escriben `administrador` y `coordinador`
+        (DEC-166 #5); la guarda de rol la aplica `bff`. En la misma transacción
+        emite `catalogo.actualizado` con `entidad` `parametro` y `entidad_id`
+        `alerta-sin-senal` (el evento no cambia: `entidad` es una cadena libre) y
+        publica `parametro.cambiado` (`nombre` `alerta_sin_senal`,
+        `valor_segundos`, `cambiado_en`) por outbox, que es como `procesamiento`
+        se entera. Las detecciones siguientes usan el valor nuevo. Al arrancar,
+        `catalogos` republica el valor vigente con su `actualizado_en` original,
+        nunca now(). Máximo 2147483647 (entero de 32 bits, el de
+        `parametro.cambiado`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UmbralAlertaSinSenalEntrada"}
+      responses:
+        "200":
+          description: Tiempo de alerta fijado.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UmbralAlertaSinSenal"}
         "400": {$ref: "_comunes.yaml#/components/responses/SolicitudInvalida"}
         "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
         "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
@@ -995,6 +1062,37 @@ components:
           type: integer
           minimum: 1
           description: Nuevo umbral en segundos. Sin máximo definido.
+
+    UmbralAlertaSinSenal:
+      type: object
+      additionalProperties: false
+      required: [umbral_segundos, actualizado_en]
+      description: >-
+        Tiempo de alerta de pérdida de señal (DEC-166 #5). Valor inicial 60 s.
+      properties:
+        umbral_segundos:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: >-
+            Segundos sin posición nueva, contados desde `located_at` de la
+            última, a partir de los cuales una unidad en marcha cuenta como sin
+            señal. Valor inicial 60 (1 minuto).
+        actualizado_en:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}]
+          readOnly: true
+          description: Último cambio del tiempo de alerta; solo lectura.
+
+    UmbralAlertaSinSenalEntrada:
+      type: object
+      additionalProperties: false
+      required: [umbral_segundos]
+      properties:
+        umbral_segundos:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: Nuevo tiempo de alerta en segundos.
 
     Cliente:
       type: object

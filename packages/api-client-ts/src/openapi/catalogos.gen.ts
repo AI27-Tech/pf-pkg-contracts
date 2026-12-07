@@ -431,8 +431,33 @@ export interface paths {
         /**
          * Fijar el umbral de frescura de la posición GPS.
          * @description Reemplaza el umbral. Escriben `administrador` y `coordinador` (DEC-152); la guarda de rol la aplica `bff`. Emite `catalogo.actualizado` con `entidad` `parametro` y `entidad_id` `frescura-posicion` en la misma transacción (el evento no cambia: `entidad` es una cadena libre). `bff`, que lee el umbral, no es consumidor durable de ese evento. No se define un máximo.
+         *     Desde `tracer.55` también publica `parametro.cambiado` (`nombre` `frescura_posicion`, `valor_segundos`, `cambiado_en`) por outbox, en la misma transacción, para que `procesamiento` conozca el umbral sin leer Catálogos (E2-T14, DEC-166). Es un cambio de comportamiento, no de forma: la solicitud y la respuesta son las mismas. Al arrancar, `catalogos` republica el valor vigente con su `actualizado_en` original.
          */
         put: operations["fijarUmbralFrescura"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parametros/alerta-sin-senal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Leer el tiempo de alerta de pérdida de señal.
+         * @description Devuelve el tiempo vigente: una unidad de un viaje en curso, cuya última posición era de movimiento, que pasa ese tiempo sin reportar abre la condición `SIN_SENAL` del viaje (DEC-166 #4). Si nadie lo ha fijado, devuelve el valor inicial de 60 s (1 minuto, DEC-166 #5). Es distinto del umbral de frescura y no lo reemplaza: con la última posición `detenido` (motor encendido, 0 km/h) rige el umbral de frescura, y una unidad estacionada nunca cuenta (DEC-166 #12 y #7). Lo leen las audiencias internas y los servicios (`bff`).
+         */
+        get: operations["obtenerUmbralAlertaSinSenal"];
+        /**
+         * Fijar el tiempo de alerta de pérdida de señal.
+         * @description Reemplaza el tiempo de alerta. Escriben `administrador` y `coordinador` (DEC-166 #5); la guarda de rol la aplica `bff`. En la misma transacción emite `catalogo.actualizado` con `entidad` `parametro` y `entidad_id` `alerta-sin-senal` (el evento no cambia: `entidad` es una cadena libre) y publica `parametro.cambiado` (`nombre` `alerta_sin_senal`, `valor_segundos`, `cambiado_en`) por outbox, que es como `procesamiento` se entera. Las detecciones siguientes usan el valor nuevo. Al arrancar, `catalogos` republica el valor vigente con su `actualizado_en` original, nunca now(). Máximo 2147483647 (entero de 32 bits, el de `parametro.cambiado`).
+         */
+        put: operations["fijarUmbralAlertaSinSenal"];
         post?: never;
         delete?: never;
         options?: never;
@@ -453,6 +478,17 @@ export interface components {
         };
         UmbralFrescuraEntrada: {
             /** @description Nuevo umbral en segundos. Sin máximo definido. */
+            umbral_segundos: number;
+        };
+        /** @description Tiempo de alerta de pérdida de señal (DEC-166 #5). Valor inicial 60 s. */
+        UmbralAlertaSinSenal: {
+            /** @description Segundos sin posición nueva, contados desde `located_at` de la última, a partir de los cuales una unidad en marcha cuenta como sin señal. Valor inicial 60 (1 minuto). */
+            umbral_segundos: number;
+            /** @description Último cambio del tiempo de alerta; solo lectura. */
+            readonly actualizado_en: components["schemas"]["MarcaTiempo"];
+        };
+        UmbralAlertaSinSenalEntrada: {
+            /** @description Nuevo tiempo de alerta en segundos. */
             umbral_segundos: number;
         };
         Cliente: {
@@ -1669,6 +1705,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UmbralFrescura"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
+        };
+    };
+    obtenerUmbralAlertaSinSenal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tiempo de alerta vigente. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UmbralAlertaSinSenal"];
+                };
+            };
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
+        };
+    };
+    fijarUmbralAlertaSinSenal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UmbralAlertaSinSenalEntrada"];
+            };
+        };
+        responses: {
+            /** @description Tiempo de alerta fijado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UmbralAlertaSinSenal"];
                 };
             };
             400: components["responses"]["SolicitudInvalida"];

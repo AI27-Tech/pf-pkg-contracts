@@ -1,0 +1,79 @@
+// Eventos `sin_senal.detectado` y `sin_senal.recuperado`, publicados por
+// `procesamiento` (desplegable `tracking`) para la alerta de pérdida de señal
+// (E2-T14, DEC-166 #10 y #13). Orden por agregado = viaje_id.
+//
+// Consumidor durable: `operacion`, que abre y cierra la condición `SIN_SENAL`
+// del viaje (`contracts/estados/viaje.estados.yaml` §C.2). Superficie AMPLIA,
+// igual que `viaje.*`, `enlace_motive.cambiado` y `unidad.cambiada`: el
+// registro reserva la superficie restringida a lo que revela posición, ruta o
+// datos de personas, y estos eventos solo llevan identificadores e instantes.
+// NO llevan coordenadas, dirección, velocidad ni datos del vehículo de Motive.
+//
+// NIVEL VIAJE, NO UNIDAD. `tracking` agrega por viaje (DEC-166 #13): una sola
+// condición `SIN_SENAL` por viaje. Publica `sin_senal.detectado` cuando el viaje
+// pasa de NINGUNA unidad sin señal a ALGUNA, y `sin_senal.recuperado` cuando
+// pasa de ALGUNA a NINGUNA. Una segunda unidad que pierde la señal con la
+// condición ya abierta, o una que se recupera mientras otra sigue sin señal, NO
+// publican nada.
+//
+// REGLA DE DETECCIÓN. Se evalúa por cada unidad de un viaje EN CURSO (el mismo
+// criterio con que `procesamiento` responde `listarPosicionesViaje`). Se
+// clasifica la ÚLTIMA muestra de la unidad con las reglas 1, 4, 5 y 6 de
+// `MovimientoEscolta` (bff.yaml), sin mirar su antigüedad, y:
+//   - `en_marcha` (velocidad mayor que 0, o estado `moving`): la unidad cuenta
+//     como sin señal cuando pasa el TIEMPO DE ALERTA (parámetro
+//     `alerta_sin_senal`, 60 s al inicio) desde el `located_at` de esa muestra
+//     sin muestra nueva.
+//   - `detenido` (motor encendido, 0 km/h): rige el UMBRAL DE FRESCURA
+//     (parámetro `frescura_posicion`, 300 s al inicio) en lugar del tiempo de
+//     alerta, porque en ese estado el gateway reporta menos seguido (DEC-166
+//     #12).
+//   - `estacionado` (estado `off` y 0 km/h): NUNCA cuenta como sin señal, con
+//     cualquier antigüedad (DEC-165 #1, DEC-166 #7).
+//   - una muestra que la tabla deja «omitida» (velocidad ausente sin estado
+//     `moving`) no cuenta; qué hacer con ella sigue pendiente (DEC-165).
+// Una unidad sin ninguna muestra no cuenta. La unidad vuelve a contar como con
+// señal en cuanto llega una muestra nueva (`located_at` posterior) que ya no
+// cumple lo anterior. Los dos valores los toma `procesamiento` de su copia de
+// `parametro.cambiado`; no lee Catálogos (DEC-159 #16.13).
+//
+// IDEMPOTENCIA. El consumidor es idempotente por (`viaje_id`, instante del
+// evento): reentregar uno ya aplicado no cambia nada. `operacion` abre y cierra
+// con su índice único parcial existente; si la condición ya está abierta
+// (`condicion_ya_abierta`, 409) o ya cerrada, el consumidor lo trata como ya
+// aplicado, no como error.
+syntax = "proto3";
+
+package ai27.eventos.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/AI27-Tech/pf-pkg-contracts/packages/api-client-go/eventos/ai27/eventos/v1;eventosv1";
+
+// sin_senal.detectado — el viaje pasó de ninguna unidad sin señal a alguna.
+message SinSenalDetectado {
+  // Viaje afectado. Es el `Sobre.agregado_id`.
+  string viaje_id = 1;
+  // Unidades del viaje sin señal en `detectado_en`. Foto de ese instante: si
+  // otra unidad la pierde después, no se publica un evento nuevo. Nunca vacío.
+  repeated string unidades_ids = 2;
+  // Instante en que se cumplió la pérdida: el `located_at` de la última muestra
+  // de la primera unidad en vencer más el plazo que le tocaba (tiempo de alerta
+  // o umbral de frescura). Se deriva de los datos y no del reloj de quien
+  // publica, para que un reinicio de `tracking` no genere un instante distinto
+  // y el evento siga siendo idempotente. No es `Sobre.ocurrido_en`.
+  google.protobuf.Timestamp detectado_en = 3;
+}
+
+// sin_senal.recuperado — el viaje pasó de alguna unidad sin señal a ninguna.
+message SinSenalRecuperado {
+  // Viaje afectado. Es el `Sobre.agregado_id`.
+  string viaje_id = 1;
+  // Unidades que seguían sin señal justo antes de recuperarse, es decir, las
+  // últimas en volver a reportar. Nunca vacío.
+  repeated string unidades_ids = 2;
+  // `located_at` de la muestra con que la última unidad volvió a reportar.
+  // Es el instante con que `operacion` cierra la condición. No es
+  // `Sobre.ocurrido_en`.
+  google.protobuf.Timestamp recuperado_en = 3;
+}

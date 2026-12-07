@@ -3853,7 +3853,9 @@ paths:
       description: >-
         Reenvía a `catalogos.fijarUmbralFrescura`. Solo audiencia Interno.
         Escriben `administrador` y `coordinador` (DEC-152); el resto de los
-        roles internos y el Cliente reciben `403`.
+        roles internos y el Cliente reciben `403`. Desde `tracer.55`, `catalogos`
+        también publica `parametro.cambiado` con cada cambio (la forma de la
+        operación no cambia).
       requestBody:
         required: true
         content:
@@ -3865,6 +3867,55 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/UmbralFrescura"}
+        "400": {$ref: "_comunes.yaml#/components/responses/SolicitudInvalida"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+
+  # ===========================================================================
+  # Tiempo de alerta de pérdida de señal (DEC-166 #5, E2-T14, tracer.55).
+  # Proyección espejo de `catalogos.obtenerUmbralAlertaSinSenal` y
+  # `catalogos.fijarUmbralAlertaSinSenal`: mismos `operationId`, ruta y formas.
+  # Solo audiencia Interno. `catalogos` no revisa rol, así que la guarda la
+  # aplica el `bff`: leen todos los roles internos; escriben `administrador` y
+  # `coordinador`.
+  # ===========================================================================
+  /api/v1/parametros/alerta-sin-senal:
+    get:
+      operationId: obtenerUmbralAlertaSinSenal
+      tags: [parametros]
+      summary: Leer el tiempo de alerta de pérdida de señal (audiencia interna).
+      description: >-
+        Reenvía a `catalogos.obtenerUmbralAlertaSinSenal`. Solo audiencia
+        Interno: el Cliente recibe `403` (tampoco ve la condición `SIN_SENAL`,
+        DEC-166 #8). Leen todos los roles internos. Valor inicial 60 s (1
+        minuto, DEC-166 #5).
+      responses:
+        "200":
+          description: Tiempo de alerta vigente.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UmbralAlertaSinSenal"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+    put:
+      operationId: fijarUmbralAlertaSinSenal
+      tags: [parametros]
+      summary: Fijar el tiempo de alerta de pérdida de señal (audiencia interna).
+      description: >-
+        Reenvía a `catalogos.fijarUmbralAlertaSinSenal`. Solo audiencia Interno.
+        Escriben `administrador` y `coordinador` (DEC-166 #5); el resto de los
+        roles internos y el Cliente reciben `403`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UmbralAlertaSinSenalEntrada"}
+      responses:
+        "200":
+          description: Tiempo de alerta fijado.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UmbralAlertaSinSenal"}
         "400": {$ref: "_comunes.yaml#/components/responses/SolicitudInvalida"}
         "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
         "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
@@ -4618,8 +4669,11 @@ components:
 
         - `estacionado` no tiene tope de antigüedad, por decisión del Lead
           («quedarnos con eso hasta que se vea movimiento»). Una pérdida de
-          señal con el motor apagado no se distingue de estar estacionado. Si
-          `sin_senal` genera alerta al monitorista sigue pendiente de DEC-165.
+          señal con el motor apagado no se distingue de estar estacionado.
+        - `sin_senal` de este campo es solo de visualización y usa el umbral de
+          frescura. La alerta al monitorista es otra cosa (DEC-166): la
+          condición `SIN_SENAL` del viaje, que `tracking` detecta con su propio
+          tiempo de alerta (60 s al inicio) y no depende de este campo.
         - Con el motor apagado la posición actual del proveedor deja de
           actualizarse (se queda en el evento de apagado, aunque el gateway
           sigue mandando un punto cada 5 minutos que esa lectura no
@@ -4660,6 +4714,37 @@ components:
           type: integer
           minimum: 1
           description: Nuevo umbral en segundos. Sin máximo definido.
+
+    UmbralAlertaSinSenal:
+      type: object
+      additionalProperties: false
+      required: [umbral_segundos, actualizado_en]
+      description: >-
+        Tiempo de alerta de pérdida de señal (DEC-166 #5). Valor inicial 60 s.
+      properties:
+        umbral_segundos:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: >-
+            Segundos sin posición nueva, contados desde `located_at` de la
+            última, a partir de los cuales una unidad en marcha cuenta como sin
+            señal. Valor inicial 60 (1 minuto).
+        actualizado_en:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}]
+          readOnly: true
+          description: Último cambio del tiempo de alerta; solo lectura.
+
+    UmbralAlertaSinSenalEntrada:
+      type: object
+      additionalProperties: false
+      required: [umbral_segundos]
+      properties:
+        umbral_segundos:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: Nuevo tiempo de alerta en segundos.
 
     PosicionesViaje:
       type: object
