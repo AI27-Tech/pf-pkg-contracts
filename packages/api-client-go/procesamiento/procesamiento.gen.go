@@ -64,6 +64,9 @@ type PaginaVehiculosMotiveVistos struct {
 
 // PosicionUnidad Última posición de una unidad. Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo del proveedor.
 type PosicionUnidad struct {
+	// Direccion Dirección legible que manda el proveedor con la posición (DEC-165 #5); `null` si no la mandó. `tracking` la guarda y la expone solo a la audiencia Interna, con los mismos roles que esta lectura. Es dato sensible igual que las coordenadas. `bff` nunca la reenvía al cliente. `movimiento` no se calcula aquí: lo calcula `bff` con `estado_vehiculo`, `velocidad` y el umbral de frescura.
+	Direccion *string `json:"direccion"`
+
 	// EstadoVehiculo Estado del vehículo del proveedor; no es estado del viaje.
 	EstadoVehiculo *string `json:"estado_vehiculo,omitempty"`
 

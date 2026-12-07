@@ -34,6 +34,12 @@ import { Message, proto3, Timestamp } from "@bufbuild/protobuf";
  * ni se adivina. Las vigencias cerradas anteriores al despliegue no se
  * republican: solo viaja el estado vigente.
  *
+ * ALCANCE DE ESA REGLA (DEC-165 #4). Aplica a la SERIE de posiciones y a la
+ * traza del viaje. La posición ACTUAL de una unidad usa la última muestra de su
+ * vehículo enlazado aunque sea anterior al enlace; una unidad no muestra la
+ * posición de un vehículo que ya no es suyo (cambio de enlace o de vehículo de
+ * la unidad).
+ *
  * IDEMPOTENCIA. El consumidor es idempotente por (`unidad_id`, `cambiada_en`):
  * reentregar o republicar un estado ya guardado no cambia nada; un estado con
  * `cambiada_en` distinto se agrega a la secuencia aunque llegue desordenado.

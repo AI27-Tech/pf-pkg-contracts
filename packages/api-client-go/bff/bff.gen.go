@@ -156,6 +156,14 @@ const (
 	Sanitario           MotivoEstadia = "sanitario"
 )
 
+// Defines values for MovimientoEscolta.
+const (
+	Detenido    MovimientoEscolta = "detenido"
+	EnMarcha    MovimientoEscolta = "en_marcha"
+	Estacionado MovimientoEscolta = "estacionado"
+	SinSenal    MovimientoEscolta = "sin_senal"
+)
+
 // Defines values for OrigenActivacion.
 const (
 	OrigenActivacionCliente   OrigenActivacion = "cliente"
@@ -1198,6 +1206,24 @@ type MotivoEntrada struct {
 // MotivoEstadia Motivo de la estadía. Espejo de `MotivoEstadia` de `operacion`.
 type MotivoEstadia string
 
+// MovimientoEscolta Qué hace la unidad (DEC-165 #2). Es un campo aparte de `frescura`. Lo calcula `bff` con el último `estado_vehiculo` (`on`, `off`, `moving`), la velocidad y el umbral de frescura de Catálogos; si una muestra cumple más de una regla, `estacionado` prevalece porque no depende de la antigüedad.
+//
+//   - `estacionado`: último estado `off` y velocidad 0, sin importar la
+//     antigüedad de la muestra. Un vehículo con el motor apagado deja de
+//     reportar y no está «sin señal».
+//
+//   - `en_marcha`: muestra dentro del umbral y estado `moving` o velocidad
+//     mayor que 0.
+//
+//   - `detenido`: muestra dentro del umbral, velocidad 0 y estado `on`
+//     (motor encendido sin avanzar).
+//
+//   - `sin_senal`: muestra fuera del umbral y último estado `moving` u `on`.
+//     Puede indicar un gateway desconectado.
+//
+// Texto para el cliente con `estacionado`: «Estacionado desde HH:MM», sin «Sin actualizar» (la hora sale de `located_at`, la última muestra). Los textos de los otros tres quedan por confirmar.
+type MovimientoEscolta string
+
 // NotaEmergencia defines model for NotaEmergencia.
 type NotaEmergencia struct {
 	// ActorReal Sujeto que escribió. Solo se entrega a audiencia Interno.
@@ -1490,6 +1516,9 @@ type PosicionEscoltaCliente struct {
 	// Lon Longitud en grados decimales (WGS84).
 	Lon float64 `json:"lon"`
 
+	// Movimiento Qué hace la unidad, aparte de `frescura` (DT-35: ese enum no se amplía). Lo calcula el `bff` con el último `estado_vehiculo`, la velocidad y el umbral de frescura de Catálogos (`obtenerUmbralFrescura`); `tracking` no lo calcula. Reglas y valores en `MovimientoEscolta` (DEC-165 #2). Ausente si ninguna regla aplica (por ejemplo, una muestra sin `estado_vehiculo`; está pendiente de definir en DEC-165).
+	Movimiento *MovimientoEscolta `json:"movimiento,omitempty"`
+
 	// Orden Posición de la unidad dentro de la escolta, desde 1; el front muestra «Escolta {orden}».
 	Orden int `json:"orden"`
 
@@ -1502,6 +1531,9 @@ type PosicionEscoltaCliente struct {
 
 // PosicionUnidad Última posición de una unidad. Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo del proveedor.
 type PosicionUnidad struct {
+	// Direccion Dirección legible que manda el proveedor con la posición (DEC-165 #5); `null` si no la mandó. Es dato sensible igual que las coordenadas: solo la lee el panel interno, con los mismos roles que `listarPosicionesViaje`. Nunca llega al cliente: no existe en `PosicionEscoltaCliente` ni en ninguna respuesta de audiencia Cliente.
+	Direccion *string `json:"direccion"`
+
 	// EstadoVehiculo Estado del vehículo del proveedor; no es estado del viaje.
 	EstadoVehiculo *string `json:"estado_vehiculo,omitempty"`
 
@@ -1516,6 +1548,9 @@ type PosicionUnidad struct {
 
 	// Lon Longitud en grados decimales (WGS84).
 	Lon float64 `json:"lon"`
+
+	// Movimiento Qué hace la unidad, aparte de `frescura` (DT-35: ese enum no se amplía). Lo calcula el `bff` con el último `estado_vehiculo`, la velocidad y el umbral de frescura de Catálogos (`obtenerUmbralFrescura`); `tracking` no lo calcula. Reglas y valores en `MovimientoEscolta` (DEC-165 #2). Ausente si ninguna regla aplica (por ejemplo, una muestra sin `estado_vehiculo`; está pendiente de definir en DEC-165).
+	Movimiento *MovimientoEscolta `json:"movimiento,omitempty"`
 
 	// Objeto Objeto rastreado; en este incremento siempre `unidad`.
 	Objeto PosicionUnidadObjeto `json:"objeto"`

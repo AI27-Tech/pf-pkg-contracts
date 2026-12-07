@@ -4552,6 +4552,45 @@ components:
             Mismo enum que `PosicionCliente.frescura`. `en_vivo` si `located_at`
             está dentro del umbral de Catálogos; `stale` si lo excede. La
             posición `stale` se muestra etiquetada, no se oculta.
+        movimiento:
+          allOf: [{$ref: "#/components/schemas/MovimientoEscolta"}]
+          description: >-
+            Qué hace la unidad, aparte de `frescura` (DT-35: ese enum no se
+            amplía). Lo calcula el `bff` con el último `estado_vehiculo`, la
+            velocidad y el umbral de frescura de Catálogos
+            (`obtenerUmbralFrescura`); `tracking` no lo calcula. Reglas y
+            valores en `MovimientoEscolta` (DEC-165 #2). Ausente si ninguna
+            regla aplica (por ejemplo, una muestra sin `estado_vehiculo`; está
+            pendiente de definir en DEC-165).
+
+    MovimientoEscolta:
+      type: string
+      enum: [en_marcha, detenido, estacionado, sin_senal]
+      description: >-
+        Qué hace la unidad (DEC-165 #2). Es un campo aparte de `frescura`. Lo
+        calcula `bff` con el último `estado_vehiculo` (`on`, `off`, `moving`), la
+        velocidad y el umbral de frescura de Catálogos; si una muestra cumple
+        más de una regla, `estacionado` prevalece porque no depende de la
+        antigüedad.
+
+
+        - `estacionado`: último estado `off` y velocidad 0, sin importar la
+          antigüedad de la muestra. Un vehículo con el motor apagado deja de
+          reportar y no está «sin señal».
+
+        - `en_marcha`: muestra dentro del umbral y estado `moving` o velocidad
+          mayor que 0.
+
+        - `detenido`: muestra dentro del umbral, velocidad 0 y estado `on`
+          (motor encendido sin avanzar).
+
+        - `sin_senal`: muestra fuera del umbral y último estado `moving` u `on`.
+          Puede indicar un gateway desconectado.
+
+
+        Texto para el cliente con `estacionado`: «Estacionado desde HH:MM»,
+        sin «Sin actualizar» (la hora sale de `located_at`, la última muestra).
+        Los textos de los otros tres quedan por confirmar.
 
     UmbralFrescura:
       type: object
@@ -4598,7 +4637,7 @@ components:
     PosicionUnidad:
       type: object
       additionalProperties: false
-      required: [unidad_id, fuente, objeto, lat, lon, located_at, received_at]
+      required: [unidad_id, fuente, objeto, lat, lon, located_at, received_at, direccion]
       description: >-
         Última posición de una unidad. Solo datos de posición: nunca
         `vehicle_id`, `gps_id` ni el payload crudo del proveedor.
@@ -4643,6 +4682,26 @@ components:
         estado_vehiculo:
           type: string
           description: Estado del vehículo del proveedor; no es estado del viaje.
+        direccion:
+          type: string
+          nullable: true
+          description: >-
+            Dirección legible que manda el proveedor con la posición (DEC-165
+            #5); `null` si no la mandó. Es dato sensible igual que las
+            coordenadas: solo la lee el panel interno, con los mismos roles que
+            `listarPosicionesViaje`. Nunca llega al cliente: no existe en
+            `PosicionEscoltaCliente` ni en ninguna respuesta de audiencia
+            Cliente.
+        movimiento:
+          allOf: [{$ref: "#/components/schemas/MovimientoEscolta"}]
+          description: >-
+            Qué hace la unidad, aparte de `frescura` (DT-35: ese enum no se
+            amplía). Lo calcula el `bff` con el último `estado_vehiculo`, la
+            velocidad y el umbral de frescura de Catálogos
+            (`obtenerUmbralFrescura`); `tracking` no lo calcula. Reglas y
+            valores en `MovimientoEscolta` (DEC-165 #2). Ausente si ninguna
+            regla aplica (por ejemplo, una muestra sin `estado_vehiculo`; está
+            pendiente de definir en DEC-165).
 
     # --- Descarga del expediente de UN viaje (E6-T3). Composición de ficha +
     #     bitácora + auditoría relevante, leída de `operacion`. Solo campos

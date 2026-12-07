@@ -11,6 +11,8 @@
 # En `tracer.53` (E2-T12, DEC-163) se suma la lectura de los vehículos de Motive
 # vistos sin enlazar. El enlace se escribe en `catalogos`, no aquí.
 #
+# En `tracer.54` (E2-T13, DEC-165) la posición suma `direccion` (solo Interna).
+#
 # FUERA: la traza histórica, la frescura calculada (DEC-159 #16.9: C muestra hora
 # y antigüedad, sin `Stale`; la antigüedad la calcula el consumidor desde
 # `located_at`), la vista de Reacción y cualquier posición del tracto (RPA).
@@ -18,7 +20,7 @@
 openapi: 3.0.3
 info:
   title: AI27 — procesamiento
-  version: 0.1.0-tracer.53
+  version: 0.1.0-tracer.54
   description: >-
     Posiciones GPS normalizadas de las unidades de AI27, proyectadas por viaje.
     Superficie interna: `bff` es el único consumidor. Las lecturas de posición
@@ -66,6 +68,14 @@ paths:
         No hay campo de frescura: la antigüedad de la posición la calcula el
         consumidor a partir de `located_at` (DEC-159 #16.9). Servicio a
         servicio: el rol y el alcance los decide `bff`.
+
+
+        Posición actual (DEC-165 #4): la de cada unidad es la última muestra de
+        su vehículo enlazado, aunque sea anterior al enlace. La regla de «una
+        muestra anterior al enlace queda sin unidad» (DEC-163) aplica a la
+        SERIE de posiciones y a la traza del viaje, no a esta lectura. Una
+        unidad no muestra la posición de un vehículo que ya no es suyo (cambio
+        de enlace o de vehículo de la unidad).
 
 
         Acepta la audiencia Interna y la audiencia Cliente (DEC-159 #16.13).
@@ -187,7 +197,7 @@ components:
     PosicionUnidad:
       type: object
       additionalProperties: false
-      required: [unidad_id, fuente, objeto, lat, lon, located_at, received_at]
+      required: [unidad_id, fuente, objeto, lat, lon, located_at, received_at, direccion]
       description: >-
         Última posición de una unidad. Solo datos de posición: nunca
         `vehicle_id`, `gps_id` ni el payload crudo del proveedor.
@@ -232,3 +242,13 @@ components:
         estado_vehiculo:
           type: string
           description: Estado del vehículo del proveedor; no es estado del viaje.
+        direccion:
+          type: string
+          nullable: true
+          description: >-
+            Dirección legible que manda el proveedor con la posición (DEC-165
+            #5); `null` si no la mandó. `tracking` la guarda y la expone solo
+            a la audiencia Interna, con los mismos roles que esta lectura. Es
+            dato sensible igual que las coordenadas. `bff` nunca la reenvía al
+            cliente. `movimiento` no se calcula aquí: lo calcula `bff` con
+            `estado_vehiculo`, `velocidad` y el umbral de frescura.

@@ -3,6 +3,27 @@
 Registro de cambios del repositorio. El formato y las reglas están definidos en
 `.kiro/steering/changelog.md`. Entradas en español, las más recientes primero.
 
+## 2026-12-07 12:05 [tracer.54] — movimiento de la escolta y dirección de la posición (E2-T13, DEC-165)
+
+**Para quién:** `pf-svc-bff` (calcula `movimiento` y lo reenvía), `pf-svc-procesamiento` (guarda y expone `direccion`; calcula la posición actual), `pf-web-frontend-internal` (panel: movimiento y dirección) y `pf-web-frontend-client` (portal: movimiento, sin dirección).
+
+**Resumen:** PR 1 de la tarea E2-T13. Ola aditiva: `movimiento` aparte de `frescura` y `direccion` solo en la lectura del panel. Sin eventos nuevos ni cambio de mensajes.
+
+**Cambios:**
+- `contracts/openapi/bff.yaml`: esquema nuevo `MovimientoEscolta` (enum `en_marcha`, `detenido`, `estacionado`, `sin_senal`) con las reglas de cálculo de DEC-165 #2 en su descripción. Campo `movimiento` en `PosicionEscoltaCliente` (lo que ve el cliente en `posiciones` del seguimiento) y en `PosicionUnidad` (lo que ve el panel en `listarPosicionesViaje`). Opcional: se omite si ninguna regla aplica (p. ej. una muestra sin `estado_vehiculo`, pendiente en DEC-165). Lo calcula `bff` con el último `estado_vehiculo`, la velocidad y el umbral de frescura de Catálogos; `tracking` no lo calcula. El enum `frescura` NO cambia (DT-35).
+- `bff.yaml` y `procesamiento.yaml`: `direccion` (string, nullable, requerida) solo en `PosicionUnidad`, la lectura del panel interno. Es la dirección legible que manda Motive; sensible igual que las coordenadas. No existe en `PosicionEscoltaCliente` ni en ninguna respuesta de audiencia Cliente.
+- `procesamiento.yaml`: la descripción de `listarPosicionesViaje` aclara (DEC-165 #4) que la regla de «muestra anterior al enlace queda sin unidad» aplica a la serie y a la traza del viaje, no a la posición actual: ésta usa la última muestra del vehículo enlazado aunque sea anterior al enlace, y una unidad no muestra la posición de un vehículo que ya no es suyo. `info.version` a `0.1.0-tracer.54`. `movimiento` no entra aquí.
+- `enlace_motive.proto`, `unidad.proto` e `INVENTARIO.md`: la misma aclaración, solo en comentarios. Los mensajes no cambian; los `.pb.go` y `_pb.ts` solo cambian en comentarios.
+- `VERSION` y `packages/api-client-ts/package.json` (y su lock) a `v0.1.0-tracer.54` / `0.1.0-tracer.54`, tras verificar que `-d`, `-q`, `-m` y los tags no tenían `.54`. Regenerados Go y TS con `make generate`.
+
+**Pendientes de DEC-165 que esta ola no resuelve:** qué `movimiento` toca una muestra sin `estado_vehiculo` (por eso el campo es opcional); si `off` significa siempre estacionado (inferido de un caso, B2474); si `sin_senal` genera alerta; los textos del cliente de `en_marcha`, `detenido` y `sin_senal`. No se guardan ni exponen datos del conductor (#6).
+
+**Compatibilidad:** aditiva. `breaking-openapi` contra `v0.1.0-tracer.53` (`compatible`; `direccion` requerida en una respuesta no lo marca) y `buf breaking` contra `pf-contracts-m` pasan; no hay `rompimientos/` nuevo. Efecto en consumidores: quien construya o decodifique `PosicionUnidad` tolera el campo `direccion` (en Go es `*string` sin `omitempty`: un servicio que la arme debe poner `null` explícito o el valor).
+
+**Aviso al subir el pin del cliente Go (git-workflow §8):** sin renombres de constantes de enum. Se verificó comparando las constantes de enum de los paquetes `.gen.go` de OpenAPI de `tracer.53` contra `tracer.54`: ninguna cambió de nombre. `sin_senal` solo existía como texto de condición, no como enum de OpenAPI, y `MovimientoEscolta` es un solo componente referenciado por los dos esquemas (no se duplica el enum). Constantes nuevas en `bff`: `EnMarcha`, `Detenido`, `Estacionado`, `SinSenal` (tipo `MovimientoEscolta`); un enum futuro de `bff` con alguno de esos valores prefijaría estas constantes. Verificado con `go build ./...` en copias desechables de `pf-svc-bff`, `pf-svc-procesamiento`, `pf-svc-catalogos` y `pf-svc-operacion` con `replace` local al `api-client-go` generado.
+
+**Tags:** esta ola necesita DOS tags al publicarse (git-workflow §9): `v0.1.0-tracer.54` y `packages/api-client-go/v0.1.0-tracer.54`, sobre el mismo commit de `-m`. No se crean en este PR.
+
 ## 2026-12-04 15:50 [tracer.53] — enlace de vehículos de Motive y eventos de enlace y unidad (E2-T12, DEC-163)
 
 **Para quién:** `pf-svc-catalogos` (guarda el enlace por vigencia y publica `enlace_motive.cambiado`), `pf-svc-operacion` (publica `unidad.cambiada`), `pf-svc-procesamiento` (consume ambos y expone los vehículos de Motive sin enlazar), `pf-svc-bff` y `pf-web-frontend-internal` (ficha del vehículo y lista «sin enlazar»).
