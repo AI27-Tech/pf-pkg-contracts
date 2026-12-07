@@ -21,7 +21,7 @@ export interface paths {
          *
          *     Posición actual (DEC-165 #4): la de cada unidad es la última muestra de su vehículo enlazado, aunque sea anterior al enlace. La regla de «una muestra anterior al enlace queda sin unidad» (DEC-163) aplica a la SERIE de posiciones y a la traza del viaje, no a esta lectura. Una unidad no muestra la posición de un vehículo que ya no es suyo (cambio de enlace o de vehículo de la unidad).
          *
-         *     Acepta la audiencia Interna y la audiencia Cliente (DEC-159 #16.13). Con audiencia Cliente solo responde si el `cliente_id` del viaje en la proyección de este servicio coincide con el tenant del token; si no coincide, `404`, igual que un viaje inexistente, para no revelar que existe. Con cualquier otra audiencia, `403` (DT-32 punto 3). La respuesta tiene la misma forma para ambas audiencias, con una excepción: el servicio OMITE `direccion` (no la manda, ni siquiera `null`) cuando la audiencia es Cliente, y solo la entrega a la audiencia Interna con los roles que ya leen posiciones. `bff` la mapea a la forma del cliente (`PosicionEscoltaCliente`) sin `unidad_id` ni datos internos.
+         *     Acepta la audiencia Interna y la audiencia Cliente (DEC-159 #16.13). Con audiencia Cliente solo responde si el `cliente_id` del viaje en la proyección de este servicio coincide con el tenant del token; si no coincide, `404`, igual que un viaje inexistente, para no revelar que existe. Con cualquier otra audiencia, `403` (DT-32 punto 3). La respuesta tiene la misma forma para ambas audiencias, con una excepción: con audiencia Cliente `direccion` es SIEMPRE `null`; solo la audiencia Interna con los roles que ya leen posiciones recibe su valor. `bff` la mapea a la forma del cliente (`PosicionEscoltaCliente`) sin `unidad_id` ni datos internos.
          */
         get: operations["listarPosicionesViaje"];
         put?: never;
@@ -122,7 +122,7 @@ export interface components {
             velocidad?: number | null;
             /** @description Estado del vehículo del proveedor; no es estado del viaje. */
             estado_vehiculo?: string;
-            /** @description Dirección legible que manda el proveedor con la posición (DEC-165 #5). Opcional y nullable, como `rumbo` y `velocidad`: `null` u omitida si el proveedor no la mandó. Regla del contrato: el servicio la OMITE (no la manda, ni siquiera `null`) cuando la audiencia es Cliente, y solo la entrega a la audiencia Interna con los mismos roles que esta lectura. Es dato sensible, más que las coordenadas: puede coincidir con un domicilio o con la instalación de otro cliente. No debe escribirse en logs. `bff` nunca la reenvía al cliente. `movimiento` no se calcula aquí: lo calcula `bff` con `estado_vehiculo`, `velocidad` y el umbral de frescura. */
+            /** @description Dirección legible que manda el proveedor con la posición (DEC-165 #5). Opcional y nullable, como `rumbo` y `velocidad`: `null` u omitida si el proveedor no la mandó. Regla del contrato: con audiencia Cliente es SIEMPRE `null`; solo la audiencia Interna con los mismos roles que esta lectura recibe su valor. Es dato sensible, más que las coordenadas: puede coincidir con un domicilio o con la instalación de otro cliente. No debe escribirse en logs. `bff` nunca la reenvía al cliente. `movimiento` no se calcula aquí: lo calcula `bff` con `estado_vehiculo`, `velocidad` y el umbral de frescura. */
             direccion?: string | null;
         };
         /**
