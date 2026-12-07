@@ -2289,8 +2289,11 @@ export interface components {
          *       («quedarnos con eso hasta que se vea movimiento»). Una pérdida de
          *       señal con el motor apagado no se distingue de estar estacionado. Si
          *       `sin_senal` genera alerta al monitorista sigue pendiente de DEC-165.
-         *     - Un vehículo con el motor apagado deja de reportar y no está «sin
-         *       señal»; por eso `estacionado` va primero.
+         *     - Con el motor apagado la posición actual del proveedor deja de
+         *       actualizarse (se queda en el evento de apagado, aunque el gateway
+         *       sigue mandando un punto cada 5 minutos que esa lectura no
+         *       refleja); un vehículo así no está «sin señal», y por eso
+         *       `estacionado` va primero.
          *     - `off` con velocidad > 0 es un caso de transición: dentro del umbral
          *       `en_marcha`, fuera `sin_senal`.
          *     - Texto para el cliente con `estacionado`: «Estacionado desde HH:MM»,
