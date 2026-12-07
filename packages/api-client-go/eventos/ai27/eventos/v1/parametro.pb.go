@@ -53,7 +53,21 @@ const (
 // IDEMPOTENCIA Y ORDEN. El consumidor guarda un valor por `nombre` y es
 // idempotente por (`nombre`, `cambiado_en`): reentregar o republicar el mismo no
 // cambia nada, y gana el de `cambiado_en` más reciente aunque llegue
-// desordenado; uno más viejo que el guardado se descarta.
+// desordenado; uno más viejo que el guardado se descarta. `catalogos` garantiza
+// `cambiado_en` ESTRICTAMENTE CRECIENTE por `nombre` (igual que `unidad.cambiada`
+// con `cambiada_en`): si el reloj no supera al del último cambio, usa el último
+// más 1 µs. Por eso dos cambios del mismo `nombre` nunca empatan.
+//
+// VALOR MÁXIMO. `valor_segundos` es int32: el PUT de ambos parámetros responde
+// 400 con un valor mayor que 2147483647, así que el evento nunca lo trunca.
+// Un valor recibido menor o igual que 0 no lo publica `catalogos` (el mínimo es
+// 1); si llegara, el consumidor lo ignora. Un valor nuevo aplica a las
+// evaluaciones posteriores a su recepción y no recalcula eventos ya publicados.
+//
+// DESPLIEGUE. `catalogos` no debe publicar este evento antes de que el fanout
+// acepte el tipo. Orden: primero se despliega el consumidor (`procesamiento`) y
+// el fanout; después se reinicia `catalogos`, que republica el valor vigente de
+// ambos parámetros. Hasta entonces `procesamiento` usa 300 s y 60 s.
 //
 // ESTADO INICIAL. Mientras el consumidor no haya recibido ninguno para un
 // `nombre`, usa el valor inicial (300 s para `frescura_posicion`, 60 s para

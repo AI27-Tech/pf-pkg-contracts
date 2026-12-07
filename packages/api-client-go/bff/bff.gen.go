@@ -1872,13 +1872,13 @@ type UmbralFrescura struct {
 	// ActualizadoEn Último cambio del umbral; solo lectura.
 	ActualizadoEn *MarcaTiempo `json:"actualizado_en,omitempty"`
 
-	// UmbralSegundos Segundos desde `located_at` a partir de los cuales la posición es `stale`. Valor inicial 300 (5 minutos). Sin máximo definido.
+	// UmbralSegundos Segundos desde `located_at` a partir de los cuales la posición es `stale`. Valor inicial 300 (5 minutos). Máximo 2147483647 (límite int32 de `parametro.cambiado`); `fijarUmbralFrescura` responde 400 con un valor mayor.
 	UmbralSegundos int `json:"umbral_segundos"`
 }
 
 // UmbralFrescuraEntrada defines model for UmbralFrescuraEntrada.
 type UmbralFrescuraEntrada struct {
-	// UmbralSegundos Nuevo umbral en segundos. Sin máximo definido.
+	// UmbralSegundos Nuevo umbral en segundos. Máximo 2147483647 (límite int32 de `parametro.cambiado`); un valor mayor responde 400.
 	UmbralSegundos int `json:"umbral_segundos"`
 }
 

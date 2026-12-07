@@ -1,4 +1,4 @@
-# Inventario contractual de eventos — tracer `v0.1.0-tracer.42`
+# Inventario contractual de eventos — tracer `v0.1.0-tracer.55`
 
 > **La tabla de abajo es prosa; el dato legible por máquina es
 > `contracts/events/registro.tipos.yaml`.** Desde `tracer.2` el registro es un
@@ -191,17 +191,46 @@ Reglas que este inventario materializa:
     alguna, `sin_senal.recuperado` al pasar de alguna a ninguna. El payload es
     mínimo: `viaje_id`, `unidades_ids` (las unidades afectadas en ese instante)
     y el instante (`detectado_en` / `recuperado_en`). `operacion` es el
-    consumidor durable y abre y cierra la condición `SIN_SENAL`; es idempotente
-    por (`viaje_id`, instante) y trata `condicion_ya_abierta` (409) como ya
-    aplicado.
+    consumidor durable y abre y cierra la condición `SIN_SENAL`.
   - **Regla de detección.** Por cada unidad de un viaje EN CURSO y según su
-    última muestra: si era **en marcha** (velocidad > 0), cuenta como sin señal
-    cuando pasa el tiempo de alerta (`alerta_sin_senal`, 60 s) sin muestra
-    nueva; si era **detenido** (motor encendido, 0 km/h), rige el umbral de
-    frescura (`frescura_posicion`, 300 s) en lugar del tiempo de alerta; una
-    unidad **estacionada** (estado `off` y 0 km/h) NUNCA cuenta. La
-    clasificación es la de `MovimientoEscolta` (reglas 1, 4, 5 y 6, sin la
-    antigüedad).
+    última muestra, con la regla `en_marcha` de DEC-165 #2: **en marcha**
+    (estado `moving` O velocidad > 0, así que `moving` con 0 km/h cuenta) cuenta
+    como sin señal cuando la antigüedad es MAYOR que el tiempo de alerta
+    (`alerta_sin_senal`, 60 s); **detenido** (estado `on` y 0 km/h) rige el
+    umbral de frescura (`frescura_posicion`, 300 s); **estacionado** (`off` y
+    0 km/h) NUNCA cuenta; una muestra «omitida» no genera alerta. La velocidad
+    «0» es exactamente 0 (tolerancia 0; `null` no es 0) y es la misma regla para
+    `bff` (`movimiento`) y `procesamiento` (detección). Sin histéresis ni
+    duración mínima: DEC-166 #9 acepta unas 0,5 alertas por hora de manejo, que
+    se cierran solas.
+  - **Estado de `tracking`.** Persiste por viaje el último `sin_senal.*`
+    publicado y no recalcula el instante de uno ya publicado (una reentrega
+    republica el mismo contenido); al arrancar reconcilia el estado persistido
+    con el real y publica la transición faltante. Así `detectado_en` es
+    determinista aunque el plazo haya cambiado.
+  - **`recuperado_en`.** Es el máximo entre el instante de causa y el
+    `detectado_en` del evento abierto. Si la última unidad sin señal volvió a
+    reportar: el `located_at` de la muestra con que volvió. Si dejó el viaje:
+    `reasignado_en` de `viaje.reasignado`, `cambiado_en` de
+    `enlace_motive.cambiado` o `cambiada_en` de `unidad.cambiada`.
+  - **Término del viaje.** `operacion` cierra `SIN_SENAL` en la misma
+    transacción en que el viaje pasa a un estado terminal (`CERRADO`,
+    `CANCELADO_POR_CLIENTE`), con `cerrada_en` = ese instante. `procesamiento`
+    NO publica `recuperado` por eso. `operacion` ignora `detectado` si el viaje
+    no está en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO`,
+    `EN_DESCARGA`).
+  - **Reglas del consumidor (`operacion`).** (1) `detectado` solo si no hay fila
+    abierta y su `detectado_en` es posterior al mayor `cerrada_en` previo del
+    viaje y tipo. (2) `recuperado` solo si hay fila abierta; si su
+    `recuperado_en` es menor que `abierta_en`, cierra con `abierta_en`. (3)
+    Llave de idempotencia (`viaje_id`, tipo de evento, instante). (4) Un
+    `recuperado` anterior a su `detectado` se descarta; un `detectado`
+    reentregado tras su `recuperado` se descarta por el `cerrada_en`.
+    `condicion_ya_abierta` (409) se trata como aplicado.
+  - **Consumidores.** Un consumidor nuevo de `sin_senal.*` (en particular
+    `realtime`) exige una ola nueva. `viaje.condicion_abierta` y
+    `viaje.condicion_cerrada` con `SIN_SENAL` llegarán por primera vez a
+    `mensajeria` y `reportes`, que deben tolerarlo.
   - **Sensibilidad amplia.** Con el criterio de este inventario (identificadores
     y vigencias de configuración, no posición, ruta ni datos de personas): los
     eventos solo llevan identificadores e instantes. No llevan coordenadas,
@@ -215,7 +244,14 @@ Reglas que este inventario materializa:
     `cambiado_en` ORIGINAL (nunca now()). El consumidor es idempotente por
     (`nombre`, `cambiado_en`), gana el más reciente y, mientras no recibe
     ninguno, usa los valores iniciales (300 s y 60 s). Un parámetro nunca fijado
-    no se republica.
+    no se republica. `catalogos` garantiza `cambiado_en` estrictamente creciente
+    por `nombre` (si el reloj no supera al último, usa el último + 1 µs), sin
+    empates; el PUT responde 400 con un valor > 2147483647 (int32).
+  - **Despliegue.** `catalogos` no debe publicar `parametro.cambiado` antes de
+    que el fanout acepte el tipo. Primero se despliega el consumidor
+    (`procesamiento`); después se reinicia `catalogos` para que republique el
+    valor vigente de ambos parámetros. Hasta entonces `procesamiento` usa 300 s
+    y 60 s.
 
 ## Fuera del tracer (declarado, NO incluido)
 

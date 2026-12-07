@@ -16,32 +16,78 @@
 // condición ya abierta, o una que se recupera mientras otra sigue sin señal, NO
 // publican nada.
 //
-// REGLA DE DETECCIÓN. Se evalúa por cada unidad de un viaje EN CURSO (el mismo
-// criterio con que `procesamiento` responde `listarPosicionesViaje`). Se
-// clasifica la ÚLTIMA muestra de la unidad con las reglas 1, 4, 5 y 6 de
-// `MovimientoEscolta` (bff.yaml), sin mirar su antigüedad, y:
-//   - `en_marcha` (velocidad mayor que 0, o estado `moving`): la unidad cuenta
-//     como sin señal cuando pasa el TIEMPO DE ALERTA (parámetro
-//     `alerta_sin_senal`, 60 s al inicio) desde el `located_at` de esa muestra
-//     sin muestra nueva.
-//   - `detenido` (motor encendido, 0 km/h): rige el UMBRAL DE FRESCURA
-//     (parámetro `frescura_posicion`, 300 s al inicio) en lugar del tiempo de
-//     alerta, porque en ese estado el gateway reporta menos seguido (DEC-166
-//     #12).
-//   - `estacionado` (estado `off` y 0 km/h): NUNCA cuenta como sin señal, con
+// REGLA DE DETECCIÓN. Se evalúa por cada unidad de un viaje EN CURSO (estados
+// EN_EMBARQUE, EN_TRANSITO, EN_DESTINO y EN_DESCARGA; el mismo criterio con que
+// `procesamiento` responde `listarPosicionesViaje`). Se clasifica la ÚLTIMA
+// muestra de la unidad con las reglas 1, 4, 5 y 6 de `MovimientoEscolta`
+// (bff.yaml), sin mirar su antigüedad. Esa clasificación es EXACTAMENTE la de
+// DEC-165 #2, no una variante:
+//   - `en_marcha`: estado `moving` O velocidad mayor que 0. Por tanto `moving`
+//     con 0 km/h cuenta como en marcha, y también `off` con velocidad mayor que
+//     0. La unidad cuenta como sin señal cuando la antigüedad de la muestra es
+//     MAYOR que el TIEMPO DE ALERTA (parámetro `alerta_sin_senal`, 60 s al
+//     inicio), contada desde su `located_at` sin muestra nueva.
+//   - `detenido`: estado `on` (o ausente o desconocido) con velocidad 0. Rige el
+//     UMBRAL DE FRESCURA (`frescura_posicion`, 300 s al inicio) en lugar del
+//     tiempo de alerta, porque en ese estado el gateway reporta menos seguido
+//     (DEC-166 #12).
+//   - `estacionado`: estado `off` y velocidad 0. NUNCA cuenta como sin señal, con
 //     cualquier antigüedad (DEC-165 #1, DEC-166 #7).
-//   - una muestra que la tabla deja «omitida» (velocidad ausente sin estado
-//     `moving`) no cuenta; qué hacer con ella sigue pendiente (DEC-165).
+//   - una muestra que la tabla deja «omitida» (velocidad `null` sin estado
+//     `moving`) NO genera alerta; qué hacer con ella sigue pendiente (DEC-165).
+// BORDE ESTRICTO: la unidad cuenta como sin señal cuando la antigüedad es MAYOR
+// que el plazo (`>`), no igual. Es el complemento del borde `≤` de `frescura`.
+// VELOCIDAD «0» es EXACTAMENTE 0, con tolerancia 0; `null` NO es 0. La misma
+// regla rige para `bff` (campo `movimiento`) y para `procesamiento` (esta
+// detección), de modo que el panel y la alerta no divergen: no hay otra fuente.
 // Una unidad sin ninguna muestra no cuenta. La unidad vuelve a contar como con
 // señal en cuanto llega una muestra nueva (`located_at` posterior) que ya no
-// cumple lo anterior. Los dos valores los toma `procesamiento` de su copia de
-// `parametro.cambiado`; no lee Catálogos (DEC-159 #16.13).
+// cumple lo anterior. Los dos plazos los toma `procesamiento` de su copia de
+// `parametro.cambiado`; no lee Catálogos (DEC-159 #16.13). El «ahora» de la
+// detección es el reloj de `tracking`; un valor nuevo de un plazo aplica a las
+// evaluaciones posteriores a su recepción y NO recalcula eventos ya publicados.
+// SIN HISTÉRESIS NI DURACIÓN MÍNIMA: cada hueco que cumple la regla abre una
+// condición y cada recuperación la cierra, aunque pasen segundos entre una y
+// otra. DEC-166 #9 acepta unas 0,5 alertas por hora de manejo y se cierran
+// solas; nadie agrega histéresis por su cuenta.
 //
-// IDEMPOTENCIA. El consumidor es idempotente por (`viaje_id`, instante del
-// evento): reentregar uno ya aplicado no cambia nada. `operacion` abre y cierra
-// con su índice único parcial existente; si la condición ya está abierta
-// (`condicion_ya_abierta`, 409) o ya cerrada, el consumidor lo trata como ya
-// aplicado, no como error.
+// ESTADO DE `tracking` (determinismo). `procesamiento` PERSISTE, por viaje, el
+// último evento `sin_senal.*` que publicó (tipo, instante y `unidades_ids`) y NO
+// recalcula el instante de un evento ya publicado: una reentrega o republicación
+// emite el MISMO contenido (mismo tipo, mismo instante, mismas unidades). Eso
+// hace determinista `detectado_en` aunque un plazo haya cambiado entre dos
+// evaluaciones. Al arrancar RECONCILIA: compara el estado persistido con el
+// estado real de cada viaje en curso y publica la transición faltante (por
+// ejemplo un `recuperado` que no alcanzó a salir porque `tracking` estaba
+// caído), con los instantes de las reglas de abajo.
+//
+// CIERRE POR TÉRMINO DEL VIAJE. `operacion` cierra la condición `SIN_SENAL`
+// abierta EN LA MISMA TRANSACCIÓN en que el viaje pasa a un estado terminal
+// (`CERRADO` o `CANCELADO_POR_CLIENTE`, `viaje.estados.yaml`), con `cerrada_en`
+// igual al instante de esa transición. `procesamiento` NO publica
+// `sin_senal.recuperado` por término del viaje. `operacion` IGNORA un
+// `sin_senal.detectado` cuando el viaje no está en curso.
+//
+// REGLAS DEL CONSUMIDOR (`operacion`). Son contrato: la idempotencia no depende
+// solo del `evento_id` del sobre, porque `tracking` puede republicar con otro.
+//   1. `detectado` se aplica SOLO si NO hay fila abierta de `SIN_SENAL` para el
+//      viaje Y su `detectado_en` es POSTERIOR al mayor `cerrada_en` previo de ese
+//      viaje y tipo. Con fila abierta es no-op (el 409 `condicion_ya_abierta` se
+//      trata como aplicado, no como error).
+//   2. `recuperado` se aplica SOLO si HAY fila abierta. Sin fila abierta es
+//      no-op. Si su `recuperado_en` es menor que la `abierta_en` de la fila, la
+//      cierra con `abierta_en`.
+//   3. La llave de idempotencia es (`viaje_id`, TIPO de evento, instante): el
+//      tipo forma parte de la llave, así un `recuperado_en` igual al
+//      `detectado_en` del ciclo siguiente no se confunde con un duplicado.
+//   4. Un `recuperado` que llega antes que su `detectado` se descarta (no hay
+//      fila abierta). Un `detectado` reentregado después de su `recuperado` se
+//      descarta por el criterio del `cerrada_en` (regla 1). Así no nacen
+//      condiciones fantasma.
+// Un consumidor nuevo de `sin_senal.*` (en particular `realtime`) exige una ola
+// nueva del registro y revisión de sensibilidad. `viaje.condicion_abierta` y
+// `viaje.condicion_cerrada` con `SIN_SENAL` llegarán por primera vez a
+// `mensajeria` y `reportes`, que deben tolerarlo.
 
 // Code generated by protoc-gen-go. DO NOT EDIT.
 // versions:
@@ -79,9 +125,10 @@ type SinSenalDetectado struct {
 	UnidadesIds []string `protobuf:"bytes,2,rep,name=unidades_ids,json=unidadesIds,proto3" json:"unidades_ids,omitempty"`
 	// Instante en que se cumplió la pérdida: el `located_at` de la última muestra
 	// de la primera unidad en vencer más el plazo que le tocaba (tiempo de alerta
-	// o umbral de frescura). Se deriva de los datos y no del reloj de quien
-	// publica, para que un reinicio de `tracking` no genere un instante distinto
-	// y el evento siga siendo idempotente. No es `Sobre.ocurrido_en`.
+	// o umbral de frescura), con el plazo vigente al evaluar. Se deriva de los
+	// datos y no del reloj de quien publica. Una vez publicado, `tracking` lo
+	// persiste y NO lo recalcula, aunque el plazo cambie después. No es
+	// `Sobre.ocurrido_en`.
 	DetectadoEn *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=detectado_en,json=detectadoEn,proto3" json:"detectado_en,omitempty"`
 }
 
@@ -149,9 +196,19 @@ type SinSenalRecuperado struct {
 	// Unidades que seguían sin señal justo antes de recuperarse, es decir, las
 	// últimas en volver a reportar. Nunca vacío.
 	UnidadesIds []string `protobuf:"bytes,2,rep,name=unidades_ids,json=unidadesIds,proto3" json:"unidades_ids,omitempty"`
-	// `located_at` de la muestra con que la última unidad volvió a reportar.
-	// Es el instante con que `operacion` cierra la condición. No es
-	// `Sobre.ocurrido_en`.
+	// Instante con que `operacion` cierra la condición (`cerrada_en`). No es
+	// `Sobre.ocurrido_en`. Siempre es el MÁXIMO entre un instante de causa y el
+	// `detectado_en` del evento abierto (piso: nunca menor que `abierta_en`):
+	//   - La última unidad sin señal VOLVIÓ a reportar: el instante de causa es el
+	//     `located_at` de la muestra con que volvió. «Última» es la de `located_at`
+	//     máximo, no la de llegada.
+	//   - La última unidad sin señal DEJÓ el viaje (reasignación, cambio de enlace
+	//     o de vehículo, unidad inactiva): el instante de causa es el del evento
+	//     que lo causó: `reasignado_en` de `viaje.reasignado`, `cambiado_en` de
+	//     `enlace_motive.cambiado` o `cambiada_en` de `unidad.cambiada`.
+	//
+	// NO se publica `recuperado` porque el viaje deje de estar en curso: eso lo
+	// cierra `operacion` (ver CIERRE POR TÉRMINO DEL VIAJE).
 	RecuperadoEn *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=recuperado_en,json=recuperadoEn,proto3" json:"recuperado_en,omitempty"`
 }
 

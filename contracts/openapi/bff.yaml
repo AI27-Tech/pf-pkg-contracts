@@ -3856,6 +3856,10 @@ paths:
         roles internos y el Cliente reciben `403`. Desde `tracer.55`, `catalogos`
         también publica `parametro.cambiado` con cada cambio (la forma de la
         operación no cambia).
+        El máximo es 2147483647 (límite int32 de `parametro.cambiado`): con un
+        valor mayor responde 400. El `cambiado_en` de `parametro.cambiado` es
+        estrictamente creciente por `nombre` (si el reloj no supera al último,
+        usa el último + 1 µs).
       requestBody:
         required: true
         content:
@@ -3904,7 +3908,12 @@ paths:
       description: >-
         Reenvía a `catalogos.fijarUmbralAlertaSinSenal`. Solo audiencia Interno.
         Escriben `administrador` y `coordinador` (DEC-166 #5); el resto de los
-        roles internos y el Cliente reciben `403`.
+        roles internos y el Cliente reciben `403`. Publica `parametro.cambiado`
+        (`nombre` `alerta_sin_senal`).
+        El máximo es 2147483647 (límite int32 de `parametro.cambiado`): con un
+        valor mayor responde 400. El `cambiado_en` de `parametro.cambiado` es
+        estrictamente creciente por `nombre` (si el reloj no supera al último,
+        usa el último + 1 µs).
       requestBody:
         required: true
         content:
@@ -4699,7 +4708,9 @@ components:
           minimum: 1
           description: >-
             Segundos desde `located_at` a partir de los cuales la posición es
-            `stale`. Valor inicial 300 (5 minutos). Sin máximo definido.
+            `stale`. Valor inicial 300 (5 minutos). Máximo 2147483647 (límite
+            int32 de `parametro.cambiado`); `fijarUmbralFrescura` responde 400 con
+            un valor mayor.
         actualizado_en:
           allOf: [{$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}]
           readOnly: true
@@ -4713,7 +4724,9 @@ components:
         umbral_segundos:
           type: integer
           minimum: 1
-          description: Nuevo umbral en segundos. Sin máximo definido.
+          description: >-
+            Nuevo umbral en segundos. Máximo 2147483647 (límite int32 de
+            `parametro.cambiado`); un valor mayor responde 400.
 
     UmbralAlertaSinSenal:
       type: object

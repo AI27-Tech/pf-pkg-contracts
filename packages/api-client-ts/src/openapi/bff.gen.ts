@@ -1881,7 +1881,7 @@ export interface paths {
         get: operations["obtenerUmbralFrescura"];
         /**
          * Fijar el umbral de frescura de la posición GPS (audiencia interna).
-         * @description Reenvía a `catalogos.fijarUmbralFrescura`. Solo audiencia Interno. Escriben `administrador` y `coordinador` (DEC-152); el resto de los roles internos y el Cliente reciben `403`. Desde `tracer.55`, `catalogos` también publica `parametro.cambiado` con cada cambio (la forma de la operación no cambia).
+         * @description Reenvía a `catalogos.fijarUmbralFrescura`. Solo audiencia Interno. Escriben `administrador` y `coordinador` (DEC-152); el resto de los roles internos y el Cliente reciben `403`. Desde `tracer.55`, `catalogos` también publica `parametro.cambiado` con cada cambio (la forma de la operación no cambia). El máximo es 2147483647 (límite int32 de `parametro.cambiado`): con un valor mayor responde 400. El `cambiado_en` de `parametro.cambiado` es estrictamente creciente por `nombre` (si el reloj no supera al último, usa el último + 1 µs).
          */
         put: operations["fijarUmbralFrescura"];
         post?: never;
@@ -1905,7 +1905,7 @@ export interface paths {
         get: operations["obtenerUmbralAlertaSinSenal"];
         /**
          * Fijar el tiempo de alerta de pérdida de señal (audiencia interna).
-         * @description Reenvía a `catalogos.fijarUmbralAlertaSinSenal`. Solo audiencia Interno. Escriben `administrador` y `coordinador` (DEC-166 #5); el resto de los roles internos y el Cliente reciben `403`.
+         * @description Reenvía a `catalogos.fijarUmbralAlertaSinSenal`. Solo audiencia Interno. Escriben `administrador` y `coordinador` (DEC-166 #5); el resto de los roles internos y el Cliente reciben `403`. Publica `parametro.cambiado` (`nombre` `alerta_sin_senal`). El máximo es 2147483647 (límite int32 de `parametro.cambiado`): con un valor mayor responde 400. El `cambiado_en` de `parametro.cambiado` es estrictamente creciente por `nombre` (si el reloj no supera al último, usa el último + 1 µs).
          */
         put: operations["fijarUmbralAlertaSinSenal"];
         post?: never;
@@ -2332,13 +2332,13 @@ export interface components {
         MovimientoEscolta: "en_marcha" | "detenido" | "estacionado" | "sin_senal";
         /** @description Umbral de frescura de la posición GPS (DEC-159 #16.12). Valor inicial 300 s. */
         UmbralFrescura: {
-            /** @description Segundos desde `located_at` a partir de los cuales la posición es `stale`. Valor inicial 300 (5 minutos). Sin máximo definido. */
+            /** @description Segundos desde `located_at` a partir de los cuales la posición es `stale`. Valor inicial 300 (5 minutos). Máximo 2147483647 (límite int32 de `parametro.cambiado`); `fijarUmbralFrescura` responde 400 con un valor mayor. */
             umbral_segundos: number;
             /** @description Último cambio del umbral; solo lectura. */
             readonly actualizado_en: components["schemas"]["MarcaTiempo"];
         };
         UmbralFrescuraEntrada: {
-            /** @description Nuevo umbral en segundos. Sin máximo definido. */
+            /** @description Nuevo umbral en segundos. Máximo 2147483647 (límite int32 de `parametro.cambiado`); un valor mayor responde 400. */
             umbral_segundos: number;
         };
         /** @description Tiempo de alerta de pérdida de señal (DEC-166 #5). Valor inicial 60 s. */

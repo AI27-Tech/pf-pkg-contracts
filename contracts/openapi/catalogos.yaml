@@ -949,14 +949,18 @@ paths:
         la guarda de rol la aplica `bff`. Emite `catalogo.actualizado` con
         `entidad` `parametro` y `entidad_id` `frescura-posicion` en la misma
         transacción (el evento no cambia: `entidad` es una cadena libre). `bff`,
-        que lee el umbral, no es consumidor durable de ese evento. No se define un máximo.
+        que lee el umbral, no es consumidor durable de ese evento. El máximo es
+        2147483647 (límite int32 de `parametro.cambiado`): con un valor mayor
+        responde 400.
 
         Desde `tracer.55` también publica `parametro.cambiado` (`nombre`
         `frescura_posicion`, `valor_segundos`, `cambiado_en`) por outbox, en la
         misma transacción, para que `procesamiento` conozca el umbral sin leer
         Catálogos (E2-T14, DEC-166). Es un cambio de comportamiento, no de forma:
         la solicitud y la respuesta son las mismas. Al arrancar, `catalogos`
-        republica el valor vigente con su `actualizado_en` original.
+        republica el valor vigente con su `actualizado_en` original. El
+        `cambiado_en` del evento es estrictamente creciente por `nombre` (si el
+        reloj no supera al último, usa el último + 1 µs).
       requestBody:
         required: true
         content:
@@ -1016,7 +1020,9 @@ paths:
         se entera. Las detecciones siguientes usan el valor nuevo. Al arrancar,
         `catalogos` republica el valor vigente con su `actualizado_en` original,
         nunca now(). Máximo 2147483647 (entero de 32 bits, el de
-        `parametro.cambiado`).
+        `parametro.cambiado`): con un valor mayor responde 400. El `cambiado_en`
+        del evento es estrictamente creciente por `nombre` (si el reloj no
+        supera al último, usa el último + 1 µs).
       requestBody:
         required: true
         content:
@@ -1047,7 +1053,9 @@ components:
           minimum: 1
           description: >-
             Segundos desde `located_at` a partir de los cuales la posición es
-            `stale`. Valor inicial 300 (5 minutos). Sin máximo definido.
+            `stale`. Valor inicial 300 (5 minutos). Máximo 2147483647 (límite
+            int32 de `parametro.cambiado`); `fijarUmbralFrescura` responde 400 con
+            un valor mayor.
         actualizado_en:
           allOf: [{$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}]
           readOnly: true
@@ -1061,7 +1069,9 @@ components:
         umbral_segundos:
           type: integer
           minimum: 1
-          description: Nuevo umbral en segundos. Sin máximo definido.
+          description: >-
+            Nuevo umbral en segundos. Máximo 2147483647 (límite int32 de
+            `parametro.cambiado`); un valor mayor responde 400.
 
     UmbralAlertaSinSenal:
       type: object

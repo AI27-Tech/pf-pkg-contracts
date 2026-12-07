@@ -430,8 +430,8 @@ export interface paths {
         get: operations["obtenerUmbralFrescura"];
         /**
          * Fijar el umbral de frescura de la posición GPS.
-         * @description Reemplaza el umbral. Escriben `administrador` y `coordinador` (DEC-152); la guarda de rol la aplica `bff`. Emite `catalogo.actualizado` con `entidad` `parametro` y `entidad_id` `frescura-posicion` en la misma transacción (el evento no cambia: `entidad` es una cadena libre). `bff`, que lee el umbral, no es consumidor durable de ese evento. No se define un máximo.
-         *     Desde `tracer.55` también publica `parametro.cambiado` (`nombre` `frescura_posicion`, `valor_segundos`, `cambiado_en`) por outbox, en la misma transacción, para que `procesamiento` conozca el umbral sin leer Catálogos (E2-T14, DEC-166). Es un cambio de comportamiento, no de forma: la solicitud y la respuesta son las mismas. Al arrancar, `catalogos` republica el valor vigente con su `actualizado_en` original.
+         * @description Reemplaza el umbral. Escriben `administrador` y `coordinador` (DEC-152); la guarda de rol la aplica `bff`. Emite `catalogo.actualizado` con `entidad` `parametro` y `entidad_id` `frescura-posicion` en la misma transacción (el evento no cambia: `entidad` es una cadena libre). `bff`, que lee el umbral, no es consumidor durable de ese evento. El máximo es 2147483647 (límite int32 de `parametro.cambiado`): con un valor mayor responde 400.
+         *     Desde `tracer.55` también publica `parametro.cambiado` (`nombre` `frescura_posicion`, `valor_segundos`, `cambiado_en`) por outbox, en la misma transacción, para que `procesamiento` conozca el umbral sin leer Catálogos (E2-T14, DEC-166). Es un cambio de comportamiento, no de forma: la solicitud y la respuesta son las mismas. Al arrancar, `catalogos` republica el valor vigente con su `actualizado_en` original. El `cambiado_en` del evento es estrictamente creciente por `nombre` (si el reloj no supera al último, usa el último + 1 µs).
          */
         put: operations["fijarUmbralFrescura"];
         post?: never;
@@ -455,7 +455,7 @@ export interface paths {
         get: operations["obtenerUmbralAlertaSinSenal"];
         /**
          * Fijar el tiempo de alerta de pérdida de señal.
-         * @description Reemplaza el tiempo de alerta. Escriben `administrador` y `coordinador` (DEC-166 #5); la guarda de rol la aplica `bff`. En la misma transacción emite `catalogo.actualizado` con `entidad` `parametro` y `entidad_id` `alerta-sin-senal` (el evento no cambia: `entidad` es una cadena libre) y publica `parametro.cambiado` (`nombre` `alerta_sin_senal`, `valor_segundos`, `cambiado_en`) por outbox, que es como `procesamiento` se entera. Las detecciones siguientes usan el valor nuevo. Al arrancar, `catalogos` republica el valor vigente con su `actualizado_en` original, nunca now(). Máximo 2147483647 (entero de 32 bits, el de `parametro.cambiado`).
+         * @description Reemplaza el tiempo de alerta. Escriben `administrador` y `coordinador` (DEC-166 #5); la guarda de rol la aplica `bff`. En la misma transacción emite `catalogo.actualizado` con `entidad` `parametro` y `entidad_id` `alerta-sin-senal` (el evento no cambia: `entidad` es una cadena libre) y publica `parametro.cambiado` (`nombre` `alerta_sin_senal`, `valor_segundos`, `cambiado_en`) por outbox, que es como `procesamiento` se entera. Las detecciones siguientes usan el valor nuevo. Al arrancar, `catalogos` republica el valor vigente con su `actualizado_en` original, nunca now(). Máximo 2147483647 (entero de 32 bits, el de `parametro.cambiado`): con un valor mayor responde 400. El `cambiado_en` del evento es estrictamente creciente por `nombre` (si el reloj no supera al último, usa el último + 1 µs).
          */
         put: operations["fijarUmbralAlertaSinSenal"];
         post?: never;
@@ -471,13 +471,13 @@ export interface components {
     schemas: {
         /** @description Umbral de frescura de la posición GPS (DEC-159 #16.12). Valor inicial 300 s. */
         UmbralFrescura: {
-            /** @description Segundos desde `located_at` a partir de los cuales la posición es `stale`. Valor inicial 300 (5 minutos). Sin máximo definido. */
+            /** @description Segundos desde `located_at` a partir de los cuales la posición es `stale`. Valor inicial 300 (5 minutos). Máximo 2147483647 (límite int32 de `parametro.cambiado`); `fijarUmbralFrescura` responde 400 con un valor mayor. */
             umbral_segundos: number;
             /** @description Último cambio del umbral; solo lectura. */
             readonly actualizado_en: components["schemas"]["MarcaTiempo"];
         };
         UmbralFrescuraEntrada: {
-            /** @description Nuevo umbral en segundos. Sin máximo definido. */
+            /** @description Nuevo umbral en segundos. Máximo 2147483647 (límite int32 de `parametro.cambiado`); un valor mayor responde 400. */
             umbral_segundos: number;
         };
         /** @description Tiempo de alerta de pérdida de señal (DEC-166 #5). Valor inicial 60 s. */
