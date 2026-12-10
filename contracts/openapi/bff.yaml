@@ -361,6 +361,12 @@ paths:
         fuera del alcance del llamante (DEC-149) responde 404. `ejecutivo` y
         `reaccion` reciben 403 (DEC-149 #16): Reacción ve el viaje de su caso
         por `obtenerEmergencia`. `cotizacion` no tiene acceso a los viajes y recibe `403` (DEC-152).
+
+
+        Suma `canal` (opcional) con el estado del canal de entrada de GPS,
+        tomado de `procesamiento.listarPosicionesViaje` (DEC-170 #13): solo en
+        un viaje afectado (un viaje sin unidades con GPS enlazado no lo trae).
+        El cliente no lo recibe.
       responses:
         "200":
           description: Detalle interno del viaje.
@@ -399,6 +405,11 @@ paths:
         `EN_DESCARGA`) o si no hay posiciones. No expone `vehicle_id`, `gps_id`
         ni el payload crudo del proveedor. Sin campo de frescura: la antigüedad
         la calcula el consumidor desde `located_at` (DEC-159 #16.9).
+
+
+        Suma `canal` (opcional): estado del canal de entrada de GPS del viaje
+        afectado (DEC-170 #13), que `bff` reenvía de `procesamiento`. Se omite
+        en un viaje sin unidades con GPS enlazado.
       responses:
         "200":
           description: Posiciones de la escolta (posiblemente vacía).
@@ -4300,6 +4311,10 @@ components:
           type: array
           description: Condiciones ortogonales abiertas (dato separado del estado).
           items: {$ref: "#/components/schemas/CondicionAbierta"}
+        canal:
+          allOf: [{$ref: "#/components/schemas/CanalSenal"}]
+          description: >-
+            Estado del canal de entrada de GPS (DEC-170 #12 a #15), separado de las condiciones. Opcional y aditivo: lo llena solo `obtenerViajeInterno` y solo si el viaje está afectado (en curso y con al menos una unidad con GPS enlazado); se omite en las respuestas de transición y de las demás operaciones que devuelven este esquema. Nunca llega al cliente: `seguirViaje` no lo trae.
 
     ViajeInterno:
       type: object
@@ -4621,6 +4636,43 @@ components:
             evaluación en `MovimientoEscolta` (DEC-165 #2). Ausente cuando la
             tabla da «omitido» o no hay umbral disponible.
 
+    # E2-T15, DEC-170 #12 a #15. El canal de entrada de GPS (Motive) es el mismo
+    # para todos los viajes; el campo va por viaje porque solo aplica al viaje
+    # afectado y porque el panel lo muestra dentro del viaje, no como aviso global.
+    CanalSenal:
+      type: object
+      additionalProperties: false
+      required: [estado]
+      description: >-
+        Estado del canal de entrada de GPS del proveedor, visto desde un viaje
+        afectado (DEC-170 #12 a #15): un viaje en curso con al menos una unidad
+        con GPS enlazado. `caido` cuando el último ciclo de lectura terminó con
+        error o ninguna unidad en marcha reportó en N segundos (N por definir,
+        DEC-170 #10); el panel muestra «Sin conexión con el proveedor desde
+        HH:MM». Es un aviso aparte: no es un estado del viaje ni la condición
+        `SIN_SENAL`, y con el canal caído no se abre ninguna `SIN_SENAL` nueva.
+        Solo audiencia Interna: nunca llega al cliente ni a `reaccion`,
+        `ejecutivo` y `cotizacion`.
+      properties:
+        estado: {$ref: "#/components/schemas/EstadoCanalSenal"}
+        desde:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}]
+          description: >-
+            Instante en que `tracking` detectó la falla, no el de la última
+            muestra recibida (DEC-170 #14b). Presente SOLO con `estado`
+            `caido`; se omite con `normal`. El consumidor lo muestra en
+            `America/Mexico_City`.
+
+    EstadoCanalSenal:
+      type: string
+      enum: [normal, caido]
+      # Prefijo propio: un enum futuro con `normal` no debe renombrar las
+      # constantes ya publicadas (git-workflow §8).
+      x-enum-varnames:
+      - EstadoCanalSenalNormal
+      - EstadoCanalSenalCaido
+
+
     MovimientoEscolta:
       type: string
       enum: [en_marcha, detenido, estacionado, sin_senal]
@@ -4772,6 +4824,10 @@ components:
             Una posición por unidad de la escolta. Vacía si el viaje no está en
             curso o no hay posiciones.
           items: {$ref: "#/components/schemas/PosicionUnidad"}
+        canal:
+          allOf: [{$ref: "#/components/schemas/CanalSenal"}]
+          description: >-
+            Estado del canal de entrada de GPS (DEC-170 #12 a #15). Opcional y aditivo: se omite si el viaje no está afectado (sin unidades con GPS enlazado, o no en curso). Solo lo reciben los roles que ya leen posiciones; nunca el cliente.
 
     PosicionUnidad:
       type: object

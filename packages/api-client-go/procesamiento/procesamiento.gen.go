@@ -21,6 +21,12 @@ const (
 	BearerCognitoScopes = "bearerCognito.Scopes"
 )
 
+// Defines values for EstadoCanalSenal.
+const (
+	EstadoCanalSenalCaido  EstadoCanalSenal = "caido"
+	EstadoCanalSenalNormal EstadoCanalSenal = "normal"
+)
+
 // Defines values for PosicionUnidadFuente.
 const (
 	Motive PosicionUnidadFuente = "motive"
@@ -30,6 +36,13 @@ const (
 const (
 	Unidad PosicionUnidadObjeto = "unidad"
 )
+
+// CanalSenal Estado del canal de entrada de GPS del proveedor, visto desde un viaje afectado (DEC-170 #12 a #15): un viaje en curso con al menos una unidad con GPS enlazado. `caido` cuando el último ciclo de lectura terminó con error o ninguna unidad en marcha reportó en N segundos (N por definir, DEC-170 #10); el panel muestra «Sin conexión con el proveedor desde HH:MM». Es un aviso aparte: no es un estado del viaje ni la condición `SIN_SENAL`, y con el canal caído no se abre ninguna `SIN_SENAL` nueva. Solo audiencia Interna: nunca llega al cliente ni a `reaccion`, `ejecutivo` y `cotizacion`.
+type CanalSenal struct {
+	// Desde Instante en que `tracking` detectó la falla, no el de la última muestra recibida (DEC-170 #14b). Presente SOLO con `estado` `caido`; se omite con `normal`. El consumidor lo muestra en `America/Mexico_City`.
+	Desde  *MarcaTiempo     `json:"desde,omitempty"`
+	Estado EstadoCanalSenal `json:"estado"`
+}
 
 // Cursor Cursor opaco de paginación o de catch-up. El cliente lo devuelve tal cual; su forma interna no es contrato.
 type Cursor = string
@@ -48,6 +61,9 @@ type Error struct {
 	// Mensaje Descripción legible para diagnóstico. No es contrato de UI.
 	Mensaje string `json:"mensaje"`
 }
+
+// EstadoCanalSenal defines model for EstadoCanalSenal.
+type EstadoCanalSenal string
 
 // Id Identificador único (UUID). Nunca un correlativo expuesto.
 type Id = openapi_types.UUID
@@ -106,6 +122,9 @@ type PosicionUnidadObjeto string
 
 // PosicionesViaje defines model for PosicionesViaje.
 type PosicionesViaje struct {
+	// Canal Estado del canal de entrada de GPS (DEC-170). Opcional y aditivo: se omite si el viaje no está afectado (sin unidades con GPS enlazado, o no en curso) y SIEMPRE con audiencia Cliente.
+	Canal *CanalSenal `json:"canal,omitempty"`
+
 	// Posiciones Una posición por unidad de la escolta. Vacía si el viaje no está en curso o no hay posiciones.
 	Posiciones []PosicionUnidad `json:"posiciones"`
 

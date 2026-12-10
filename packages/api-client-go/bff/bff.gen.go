@@ -99,6 +99,12 @@ const (
 	EmergenciaClienteEstadoResuelta   EmergenciaClienteEstado = "resuelta"
 )
 
+// Defines values for EstadoCanalSenal.
+const (
+	EstadoCanalSenalCaido  EstadoCanalSenal = "caido"
+	EstadoCanalSenalNormal EstadoCanalSenal = "normal"
+)
+
 // Defines values for EstadoConversacion.
 const (
 	EstadoConversacionAbierta     EstadoConversacion = "abierta"
@@ -373,6 +379,13 @@ type AsignacionRolEntrada struct {
 
 // Audiencia Audiencia de dominio del autor (DEC-054), no el claim `aud`.
 type Audiencia string
+
+// CanalSenal Estado del canal de entrada de GPS del proveedor, visto desde un viaje afectado (DEC-170 #12 a #15): un viaje en curso con al menos una unidad con GPS enlazado. `caido` cuando el último ciclo de lectura terminó con error o ninguna unidad en marcha reportó en N segundos (N por definir, DEC-170 #10); el panel muestra «Sin conexión con el proveedor desde HH:MM». Es un aviso aparte: no es un estado del viaje ni la condición `SIN_SENAL`, y con el canal caído no se abre ninguna `SIN_SENAL` nueva. Solo audiencia Interna: nunca llega al cliente ni a `reaccion`, `ejecutivo` y `cotizacion`.
+type CanalSenal struct {
+	// Desde Instante en que `tracking` detectó la falla, no el de la última muestra recibida (DEC-170 #14b). Presente SOLO con `estado` `caido`; se omite con `normal`. El consumidor lo muestra en `America/Mexico_City`.
+	Desde  *MarcaTiempo     `json:"desde,omitempty"`
+	Estado EstadoCanalSenal `json:"estado"`
+}
 
 // CasoEmergencia Caso de emergencia tal como lo conoce `mensajeria`. El payload rico a Reacción (escolta, teléfonos, origen/destinos del viaje) lo compone `bff` con `operacion`; aquí viajan los identificadores y el ciclo del caso, no los datos del viaje. La proyección por audiencia la aplica la lectura: el Cliente recibe la vista mínima (ADR 21 §6).
 type CasoEmergencia struct {
@@ -947,6 +960,9 @@ type EstadiaEntrada struct {
 	// Motivo Motivo de la estadía. Espejo de `MotivoEstadia` de `operacion`.
 	Motivo MotivoEstadia `json:"motivo"`
 }
+
+// EstadoCanalSenal defines model for EstadoCanalSenal.
+type EstadoCanalSenal string
 
 // EstadoConversacion Ciclo de vida, separado del estado operativo de cola (Addendum §6). `solo_lectura` tras vencer `escritura_hasta` (DEC-030, DEC-041).
 type EstadoConversacion string
@@ -1623,6 +1639,9 @@ type PosicionUnidadObjeto string
 
 // PosicionesViaje defines model for PosicionesViaje.
 type PosicionesViaje struct {
+	// Canal Estado del canal de entrada de GPS (DEC-170 #12 a #15). Opcional y aditivo: se omite si el viaje no está afectado (sin unidades con GPS enlazado, o no en curso). Solo lo reciben los roles que ya leen posiciones; nunca el cliente.
+	Canal *CanalSenal `json:"canal,omitempty"`
+
 	// Posiciones Una posición por unidad de la escolta. Vacía si el viaje no está en curso o no hay posiciones.
 	Posiciones []PosicionUnidad `json:"posiciones"`
 
@@ -2097,6 +2116,9 @@ type VersionReclamo = int64
 
 // ViajeDetalle Detalle interno del viaje: estado canónico MÁS condiciones activas como dato separado. Un viaje puede estar `EN_TRANSITO` y con `INCIDENCIA` abierta a la vez. Espejo de `ViajeDetalle` de `operacion`.
 type ViajeDetalle struct {
+	// Canal Estado del canal de entrada de GPS (DEC-170 #12 a #15), separado de las condiciones. Opcional y aditivo: lo llena solo `obtenerViajeInterno` y solo si el viaje está afectado (en curso y con al menos una unidad con GPS enlazado); se omite en las respuestas de transición y de las demás operaciones que devuelven este esquema. Nunca llega al cliente: `seguirViaje` no lo trae.
+	Canal *CanalSenal `json:"canal,omitempty"`
+
 	// CondicionesActivas Condiciones ortogonales abiertas (dato separado del estado).
 	CondicionesActivas []CondicionAbierta `json:"condiciones_activas"`
 

@@ -22,6 +22,8 @@ export interface paths {
          *     Posición actual (DEC-165 #4): la de cada unidad es la última muestra de su vehículo enlazado, aunque sea anterior al enlace. La regla de «una muestra anterior al enlace queda sin unidad» (DEC-163) aplica a la SERIE de posiciones y a la traza del viaje, no a esta lectura. Una unidad no muestra la posición de un vehículo que ya no es suyo (cambio de enlace o de vehículo de la unidad).
          *
          *     Acepta la audiencia Interna y la audiencia Cliente (DEC-159 #16.13). Con audiencia Cliente solo responde si el `cliente_id` del viaje en la proyección de este servicio coincide con el tenant del token; si no coincide, `404`, igual que un viaje inexistente, para no revelar que existe. Con cualquier otra audiencia, `403` (DT-32 punto 3). La respuesta tiene la misma forma para ambas audiencias, con una excepción: con audiencia Cliente `direccion` es SIEMPRE `null`; solo la audiencia Interna con los roles que ya leen posiciones recibe su valor. `bff` la mapea a la forma del cliente (`PosicionEscoltaCliente`) sin `unidad_id` ni datos internos.
+         *
+         *     Canal de entrada (DEC-170 #12 a #15): con audiencia Interna la respuesta trae `canal` si el viaje está afectado (en curso y con al menos una unidad con GPS enlazado); si no, se omite. Con audiencia Cliente `canal` se omite SIEMPRE, sea cual sea el estado del canal. El `bff` es el único consumidor y es quien lo reenvía en `obtenerViajeInterno` y `listarPosicionesViaje`; para el detalle basta leer `canal` de esta misma respuesta.
          */
         get: operations["listarPosicionesViaje"];
         put?: never;
@@ -82,6 +84,8 @@ export interface components {
             viaje_id: components["schemas"]["Id"];
             /** @description Una posición por unidad de la escolta. Vacía si el viaje no está en curso o no hay posiciones. */
             posiciones: components["schemas"]["PosicionUnidad"][];
+            /** @description Estado del canal de entrada de GPS (DEC-170). Opcional y aditivo: se omite si el viaje no está afectado (sin unidades con GPS enlazado, o no en curso) y SIEMPRE con audiencia Cliente. */
+            canal?: components["schemas"]["CanalSenal"];
         };
         /** @description Última posición de una unidad. Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo del proveedor. */
         PosicionUnidad: {
@@ -125,6 +129,14 @@ export interface components {
             /** @description Dirección legible que manda el proveedor con la posición (DEC-165 #5). Opcional y nullable, como `rumbo` y `velocidad`: `null` u omitida si el proveedor no la mandó. Regla del contrato: con audiencia Cliente es SIEMPRE `null`; solo la audiencia Interna con los mismos roles que esta lectura recibe su valor. Es dato sensible, más que las coordenadas: puede coincidir con un domicilio o con la instalación de otro cliente. No debe escribirse en logs. `bff` nunca la reenvía al cliente. `movimiento` no se calcula aquí: lo calcula `bff` con `estado_vehiculo`, `velocidad` y el umbral de frescura. */
             direccion?: string | null;
         };
+        /** @description Estado del canal de entrada de GPS del proveedor, visto desde un viaje afectado (DEC-170 #12 a #15): un viaje en curso con al menos una unidad con GPS enlazado. `caido` cuando el último ciclo de lectura terminó con error o ninguna unidad en marcha reportó en N segundos (N por definir, DEC-170 #10); el panel muestra «Sin conexión con el proveedor desde HH:MM». Es un aviso aparte: no es un estado del viaje ni la condición `SIN_SENAL`, y con el canal caído no se abre ninguna `SIN_SENAL` nueva. Solo audiencia Interna: nunca llega al cliente ni a `reaccion`, `ejecutivo` y `cotizacion`. */
+        CanalSenal: {
+            estado: components["schemas"]["EstadoCanalSenal"];
+            /** @description Instante en que `tracking` detectó la falla, no el de la última muestra recibida (DEC-170 #14b). Presente SOLO con `estado` `caido`; se omite con `normal`. El consumidor lo muestra en `America/Mexico_City`. */
+            desde?: components["schemas"]["MarcaTiempo"];
+        };
+        /** @enum {string} */
+        EstadoCanalSenal: "normal" | "caido";
         /**
          * Format: uuid
          * @description Identificador único (UUID). Nunca un correlativo expuesto.

@@ -13,6 +13,9 @@
 #
 # En `tracer.54` (E2-T13, DEC-165) la posición suma `direccion` (opcional; solo se entrega a la audiencia Interna).
 #
+# En `tracer.56` (E2-T15, DEC-170) `PosicionesViaje` suma `canal` (opcional): el estado del canal
+# de entrada de GPS. Solo la audiencia Interna lo recibe; es la fuente del `bff` para el detalle y las posiciones.
+#
 # FUERA: la traza histórica, la frescura calculada (DEC-159 #16.9: C muestra hora
 # y antigüedad, sin `Stale`; la antigüedad la calcula el consumidor desde
 # `located_at`), la vista de Reacción y cualquier posición del tracto (RPA).
@@ -20,7 +23,7 @@
 openapi: 3.0.3
 info:
   title: AI27 — procesamiento
-  version: 0.1.0-tracer.54
+  version: 0.1.0-tracer.56
   description: >-
     Posiciones GPS normalizadas de las unidades de AI27, proyectadas por viaje.
     Superficie interna: `bff` es el único consumidor. Las lecturas de posición
@@ -87,6 +90,15 @@ paths:
         con audiencia Cliente `direccion` es SIEMPRE `null`; solo la audiencia
         Interna con los roles que ya leen posiciones recibe su valor. `bff` la mapea a la forma del cliente
         (`PosicionEscoltaCliente`) sin `unidad_id` ni datos internos.
+
+
+        Canal de entrada (DEC-170 #12 a #15): con audiencia Interna la
+        respuesta trae `canal` si el viaje está afectado (en curso y con al
+        menos una unidad con GPS enlazado); si no, se omite. Con audiencia
+        Cliente `canal` se omite SIEMPRE, sea cual sea el estado del canal. El
+        `bff` es el único consumidor y es quien lo reenvía en
+        `obtenerViajeInterno` y `listarPosicionesViaje`; para el detalle basta
+        leer `canal` de esta misma respuesta.
       responses:
         "200":
           description: Posiciones de la escolta (posiblemente vacía).
@@ -195,6 +207,10 @@ components:
             Una posición por unidad de la escolta. Vacía si el viaje no está en
             curso o no hay posiciones.
           items: {$ref: "#/components/schemas/PosicionUnidad"}
+        canal:
+          allOf: [{$ref: "#/components/schemas/CanalSenal"}]
+          description: >-
+            Estado del canal de entrada de GPS (DEC-170). Opcional y aditivo: se omite si el viaje no está afectado (sin unidades con GPS enlazado, o no en curso) y SIEMPRE con audiencia Cliente.
 
     PosicionUnidad:
       type: object
@@ -257,3 +273,39 @@ components:
             de otro cliente. No debe escribirse en logs. `bff` nunca la
             reenvía al cliente. `movimiento` no se calcula aquí: lo calcula
             `bff` con `estado_vehiculo`, `velocidad` y el umbral de frescura.
+
+    # E2-T15, DEC-170 #12 a #15. El canal de entrada de GPS (Motive) es el mismo
+    # para todos los viajes; el campo va por viaje porque solo aplica al viaje
+    # afectado y porque el panel lo muestra dentro del viaje, no como aviso global.
+    CanalSenal:
+      type: object
+      additionalProperties: false
+      required: [estado]
+      description: >-
+        Estado del canal de entrada de GPS del proveedor, visto desde un viaje
+        afectado (DEC-170 #12 a #15): un viaje en curso con al menos una unidad
+        con GPS enlazado. `caido` cuando el último ciclo de lectura terminó con
+        error o ninguna unidad en marcha reportó en N segundos (N por definir,
+        DEC-170 #10); el panel muestra «Sin conexión con el proveedor desde
+        HH:MM». Es un aviso aparte: no es un estado del viaje ni la condición
+        `SIN_SENAL`, y con el canal caído no se abre ninguna `SIN_SENAL` nueva.
+        Solo audiencia Interna: nunca llega al cliente ni a `reaccion`,
+        `ejecutivo` y `cotizacion`.
+      properties:
+        estado: {$ref: "#/components/schemas/EstadoCanalSenal"}
+        desde:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}]
+          description: >-
+            Instante en que `tracking` detectó la falla, no el de la última
+            muestra recibida (DEC-170 #14b). Presente SOLO con `estado`
+            `caido`; se omite con `normal`. El consumidor lo muestra en
+            `America/Mexico_City`.
+
+    EstadoCanalSenal:
+      type: string
+      enum: [normal, caido]
+      # Prefijo propio: un enum futuro con `normal` no debe renombrar las
+      # constantes ya publicadas (git-workflow §8).
+      x-enum-varnames:
+      - EstadoCanalSenalNormal
+      - EstadoCanalSenalCaido

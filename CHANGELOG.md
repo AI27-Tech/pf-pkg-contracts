@@ -3,6 +3,33 @@
 Registro de cambios del repositorio. El formato y las reglas están definidos en
 `.kiro/steering/changelog.md`. Entradas en español, las más recientes primero.
 
+## 2026-12-10 12:59 [tracer.56] — aviso de canal de señal caído: campo `canal` en el detalle del viaje y en las posiciones (E2-T15, DEC-170)
+
+**Para quién:** `pf-svc-procesamiento` (calcula y expone `canal`), `pf-svc-bff` (lo lee de `procesamiento` y lo reenvía), `pf-svc-core` (pin) y `pf-web-frontend-internal` (aviso dentro del viaje). `pf-web-frontend-client` y las demás superficies del cliente no cambian.
+
+**Resumen:** PR 1 de la tarea E2-T15 (E1-HU-041). Ola aditiva: un objeto opcional `canal` con el estado del canal de entrada de GPS, solo para los roles internos que ya leen posiciones.
+
+**Cambios:**
+- `bff.yaml`: esquemas nuevos `CanalSenal` (`estado`, `desde`) y `EstadoCanalSenal` (enum `normal`, `caido`, con `x-enum-varnames` prefijados). Campo opcional `canal` en `ViajeDetalle` (`obtenerViajeInterno`, `/api/v1/viajes/{id}/detalle`) y en `PosicionesViaje` (`listarPosicionesViaje`, `/api/v1/viajes/{id}/posiciones`). La descripción de ambas operaciones lo documenta.
+- `procesamiento.yaml`: los mismos esquemas y `canal` opcional en `PosicionesViaje`. Es la lectura del estado del canal desde `procesamiento` hacia `bff`: no hay ruta nueva, `bff` ya llama a `listarPosicionesViaje` y el detalle toma `canal` de esa misma respuesta. `info.version` a `0.1.0-tracer.56`.
+- `VERSION` y `packages/api-client-ts/package.json` (y su lock) a `v0.1.0-tracer.56` / `0.1.0-tracer.56`, tras verificar que `-d`, `-q`, `-m`, los tags y los PR abiertos no tenían `.56`. Regenerados Go y TS con `make generate`.
+
+**Reglas del contrato:**
+- `estado` es `normal` o `caido`. `normal` existe para que el panel distinga «canal sano» de «viaje sin GPS»; si se prefiere omitir `canal` con el canal sano, basta con no enviarlo, sin cambio de contrato. `caido` lo fija `procesamiento` según DEC-170 #10.
+- `desde` (date-time UTC) solo con `estado` `caido`; se omite con `normal`. Es el instante en que `tracking` detecta la falla, no el de la última muestra (DEC-170 #14b). El panel lo muestra en `America/Mexico_City`. OpenAPI 3.0 no expresa «solo con `caido`» sin `oneOf`; queda como regla de comportamiento.
+- `canal` va por viaje y solo en un viaje afectado: en curso y con al menos una unidad con GPS enlazado (DEC-170 #15). Un viaje sin unidades con GPS no lo trae.
+- Con audiencia Cliente, `procesamiento` omite `canal` siempre. `bff` solo lo entrega en `obtenerViajeInterno` y `listarPosicionesViaje`, que ya excluyen al cliente y responden `403` a `reaccion`, `ejecutivo` y `cotizacion`. Ninguna operación del portal del cliente (`seguirViaje`, `PosicionEscoltaCliente`) alcanza `CanalSenal`; verificado recorriendo los `$ref` de `bff.yaml`.
+- `ViajeDetalle` también lo devuelven las transiciones, `fijarEta` y `completarFechaHora`. En ellas `canal` se omite: solo `obtenerViajeInterno` lo llena.
+- Nombre `canal` y `normal`/`caido`: son los de la propuesta del Lead. El valor `desconocido` (p. ej. `procesamiento` sin dato) no se agrega: sería un tercer estado sin decisión que lo respalde.
+
+**Pendientes que esta ola no resuelve:** N de la detección de falla (DEC-170 #10); qué entrega `bff` si `procesamiento` no responde (propuesta: detalle sin `canal`, por confirmar); si el detalle debe leer una ruta aparte en lugar de la lectura de posiciones completa (más ligera, pero una ruta más); la alarma «sin mensajes de entrada» para infra.
+
+**Compatibilidad:** aditiva. `breaking-openapi` contra `v0.1.0-tracer.55` y `buf breaking` pasan; no hay `rompimientos/` nuevo. Orden de despliegue: contrato, `procesamiento`, `bff`, `core`; un consumidor previo ignora el campo opcional.
+
+**Aviso al subir el pin del cliente Go (git-workflow §8):** sin renombres de constantes de enum. El enum nuevo `EstadoCanalSenal` tiene prefijo propio y ninguna constante publicada cambió (el diff de los `.gen.go` solo agrega líneas).
+
+**Tags:** esta ola necesita DOS tags al publicarse (git-workflow §9): `v0.1.0-tracer.56` y `packages/api-client-go/v0.1.0-tracer.56`, sobre el mismo commit de `-m`. No se crean en este PR.
+
 ## 2026-12-07 15:28 [tracer.55] — alerta de pérdida de señal: eventos `sin_senal.*`, tiempo de alerta y `parametro.cambiado` (E2-T14, DEC-166)
 
 **Para quién:** `pf-svc-procesamiento` (detecta por viaje, publica `sin_senal.*` y consume `parametro.cambiado`), `pf-svc-operacion` (consume `sin_senal.*` y abre y cierra `SIN_SENAL`), `pf-svc-catalogos` (guarda el tiempo de alerta y publica `parametro.cambiado`), `pf-svc-bff` (reenvía la lectura y la fijación) y `pf-web-frontend-internal` (ajuste del tiempo de alerta y condición en el viaje).
