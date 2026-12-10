@@ -3,26 +3,29 @@
 Registro de cambios del repositorio. El formato y las reglas están definidos en
 `.kiro/steering/changelog.md`. Entradas en español, las más recientes primero.
 
-## 2026-12-10 12:59 [tracer.56] — aviso de canal de señal caído: campo `canal` en el detalle del viaje y en las posiciones (E2-T15, DEC-170)
+## 2026-12-10 12:59 [tracer.56] — aviso de canal de señal caído: campo `canal` en el detalle del viaje y en las posiciones, y lectura `obtenerCanalViaje` (E2-T15, DEC-170)
 
-**Para quién:** `pf-svc-procesamiento` (calcula y expone `canal`), `pf-svc-bff` (lo lee de `procesamiento` y lo reenvía), `pf-svc-core` (pin) y `pf-web-frontend-internal` (aviso dentro del viaje). `pf-web-frontend-client` y las demás superficies del cliente no cambian.
+**Para quién:** `pf-svc-procesamiento` (calcula y expone el canal en la ruta nueva), `pf-svc-bff` (la llama y llena `canal`), `pf-svc-core` (pin) y `pf-web-frontend-internal` (aviso dentro del viaje). `pf-web-frontend-client` y las demás superficies del cliente no cambian.
 
-**Resumen:** PR 1 de la tarea E2-T15 (E1-HU-041). Ola aditiva: un objeto opcional `canal` con el estado del canal de entrada de GPS, solo para los roles internos que ya leen posiciones.
+**Resumen:** PR 1 de la tarea E2-T15 (E1-HU-041). Ola aditiva: un objeto opcional `canal` con el estado del canal de entrada de GPS, solo para los roles internos que ya leen posiciones. La forma (`canal`, `normal`/`caido`, `desde`), la ruta ligera y las reglas de ausencia fueron confirmadas por el Lead el 2026-12-10 (DEC-170 #17, por registrar en el decision-log).
 
 **Cambios:**
-- `bff.yaml`: esquemas nuevos `CanalSenal` (`estado`, `desde`) y `EstadoCanalSenal` (enum `normal`, `caido`, con `x-enum-varnames` prefijados). Campo opcional `canal` en `ViajeDetalle` (`obtenerViajeInterno`, `/api/v1/viajes/{id}/detalle`) y en `PosicionesViaje` (`listarPosicionesViaje`, `/api/v1/viajes/{id}/posiciones`). La descripción de ambas operaciones lo documenta.
-- `procesamiento.yaml`: los mismos esquemas y `canal` opcional en `PosicionesViaje`. Es la lectura del estado del canal desde `procesamiento` hacia `bff`: no hay ruta nueva, `bff` ya llama a `listarPosicionesViaje` y el detalle toma `canal` de esa misma respuesta. `info.version` a `0.1.0-tracer.56`.
-- `VERSION` y `packages/api-client-ts/package.json` (y su lock) a `v0.1.0-tracer.56` / `0.1.0-tracer.56`, tras verificar que `-d`, `-q`, `-m`, los tags y los PR abiertos no tenían `.56`. Regenerados Go y TS con `make generate`.
+- `procesamiento.yaml`: operación nueva `obtenerCanalViaje` (`GET /api/v1/viajes/{id}/canal`), solo audiencia Interna (cualquier otra, incluida Cliente, recibe `403`). Devuelve únicamente `CanalSenal` (`estado`, `desde`): `200` en un viaje afectado, `204` si no está afectado, `404` si el viaje no existe en la proyección. Esquemas nuevos `CanalSenal` y `EstadoCanalSenal` (enum `normal`, `caido`, con `x-enum-varnames` prefijados). `PosicionesViaje` NO cambia y no hay excepción de audiencia Cliente. `info.version` a `0.1.0-tracer.56`.
+- `bff.yaml`: los mismos esquemas y `canal` opcional en `ViajeDetalle` (`obtenerViajeInterno`, `/api/v1/viajes/{id}/detalle`) y en `PosicionesViaje` (`listarPosicionesViaje`, `/api/v1/viajes/{id}/posiciones`). `bff` lo llena con `procesamiento.obtenerCanalViaje`. El comentario de `ViajeDetalle` ya no lo llama espejo sin excepción: `canal` es propio del `bff`.
+- `VERSION` y `packages/api-client-ts/package.json` (y su lock) a `v0.1.0-tracer.56` / `0.1.0-tracer.56`. Regenerados Go y TS con `make generate`.
 
 **Reglas del contrato:**
-- `estado` es `normal` o `caido`. `normal` existe para que el panel distinga «canal sano» de «viaje sin GPS»; si se prefiere omitir `canal` con el canal sano, basta con no enviarlo, sin cambio de contrato. `caido` lo fija `procesamiento` según DEC-170 #10.
-- `desde` (date-time UTC) solo con `estado` `caido`; se omite con `normal`. Es el instante en que `tracking` detecta la falla, no el de la última muestra (DEC-170 #14b). El panel lo muestra en `America/Mexico_City`. OpenAPI 3.0 no expresa «solo con `caido`» sin `oneOf`; queda como regla de comportamiento.
-- `canal` va por viaje y solo en un viaje afectado: en curso y con al menos una unidad con GPS enlazado (DEC-170 #15). Un viaje sin unidades con GPS no lo trae.
-- Con audiencia Cliente, `procesamiento` omite `canal` siempre. `bff` solo lo entrega en `obtenerViajeInterno` y `listarPosicionesViaje`, que ya excluyen al cliente y responden `403` a `reaccion`, `ejecutivo` y `cotizacion`. Ninguna operación del portal del cliente (`seguirViaje`, `PosicionEscoltaCliente`) alcanza `CanalSenal`; verificado recorriendo los `$ref` de `bff.yaml`.
-- `ViajeDetalle` también lo devuelven las transiciones, `fijarEta` y `completarFechaHora`. En ellas `canal` se omite: solo `obtenerViajeInterno` lo llena.
-- Nombre `canal` y `normal`/`caido`: son los de la propuesta del Lead. El valor `desconocido` (p. ej. `procesamiento` sin dato) no se agrega: sería un tercer estado sin decisión que lo respalde.
+- Afectado = viaje en curso con al menos una unidad con GPS enlazado. «En curso» son `EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` y `EN_DESCARGA` (DEC-159).
+- Un viaje afectado SIEMPRE trae `canal`: `normal` con el canal sano, `caido` con la falla (DEC-170 #10). `canal` ausente significa solo «sin información»: viaje sin GPS, no en curso, o `procesamiento` no respondió. Ya no se puede omitir con el canal sano. `canal` puede venir con `posiciones` vacías.
+- `desde` (date-time UTC) solo con `caido`; el servicio nunca emite `caido` sin `desde`. Con `normal` se omite y el consumidor lo ignora si llega. Si llega `caido` sin `desde`, el consumidor muestra el aviso sin hora. Es el instante en que `tracking` detecta la falla (DEC-170 #14b), se muestra en `America/Mexico_City`. OpenAPI 3.0 no expresa «solo con `caido`» sin `oneOf`; queda como regla de comportamiento.
+- Un `estado` que el consumidor no conoce se trata como «sin aviso».
+- Si `procesamiento` no responde (error, `404`, `403` o tiempo de espera), `bff` responde `200` sin `canal`, con tiempo de espera propio y corto para esa llamada, registra el fallo con métrica (el `403` además como error) y no reutiliza un valor anterior. No se agrega `desconocido` al enum. Si el estado del detalle ya no es en curso, `bff` descarta el `canal`.
+- `canal` no aparece en ninguna superficie del cliente: `procesamiento` solo lo sirve a la audiencia Interna (DEC-172 #5) y `bff` solo lo entrega en `obtenerViajeInterno` y `listarPosicionesViaje`, que responden `403` a `reaccion`, `ejecutivo` y `cotizacion`. Ninguna operación del portal (`seguirViaje`, `PosicionEscoltaCliente`) alcanza `CanalSenal`; verificado recorriendo los `$ref` de `bff.yaml`.
+- `ViajeDetalle` también lo devuelven `transicionarViaje`, `fijarEta` y `completarFechaHora`. Sus respuestas omiten `canal`: el panel que reemplace su detalle con ellas debe conservar el `canal` que ya tenía (E2-T15 PR 4).
 
-**Pendientes que esta ola no resuelve:** N de la detección de falla (DEC-170 #10); qué entrega `bff` si `procesamiento` no responde (propuesta: detalle sin `canal`, por confirmar); si el detalle debe leer una ruta aparte en lugar de la lectura de posiciones completa (más ligera, pero una ruta más); la alarma «sin mensajes de entrada» para infra.
+**Pendientes que esta ola no resuelve:** N de la detección de falla (DEC-170 #10); el valor del tiempo de espera de `bff` hacia `procesamiento`; la alarma «sin mensajes de entrada» para infra. Con `procesamiento` caído el panel no muestra aviso aunque la señal esté caída; es el costo aceptado de no agregar `desconocido`.
+
+**Número de ola:** `.56` es el siguiente libre. La ola de DEC-172 (`hitos_alcanzados` y las dos obsolescencias) todavía no tiene número; si se abre antes de que esta tague, tocará `bff.yaml` y `VERSION`. Por git-workflow §7 gana el número quien tague primero sobre `-m`; quien no, rebasa y toma el siguiente, y se registra en el decision-log.
 
 **Compatibilidad:** aditiva. `breaking-openapi` contra `v0.1.0-tracer.55` y `buf breaking` pasan; no hay `rompimientos/` nuevo. Orden de despliegue: contrato, `procesamiento`, `bff`, `core`; un consumidor previo ignora el campo opcional.
 

@@ -37,9 +37,9 @@ const (
 	Unidad PosicionUnidadObjeto = "unidad"
 )
 
-// CanalSenal Estado del canal de entrada de GPS del proveedor, visto desde un viaje afectado (DEC-170 #12 a #15): un viaje en curso con al menos una unidad con GPS enlazado. `caido` cuando el último ciclo de lectura terminó con error o ninguna unidad en marcha reportó en N segundos (N por definir, DEC-170 #10); el panel muestra «Sin conexión con el proveedor desde HH:MM». Es un aviso aparte: no es un estado del viaje ni la condición `SIN_SENAL`, y con el canal caído no se abre ninguna `SIN_SENAL` nueva. Solo audiencia Interna: nunca llega al cliente ni a `reaccion`, `ejecutivo` y `cotizacion`.
+// CanalSenal Estado del canal de entrada de GPS del proveedor, visto desde un viaje afectado (DEC-170 #12 a #15). Un viaje está afectado si está en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`, DEC-159) y tiene al menos una unidad con GPS enlazado. En un viaje afectado el objeto SIEMPRE se envía: `normal` con el canal sano, `caido` con la falla. `caido` cuando el último ciclo de lectura terminó con error o ninguna unidad en marcha reportó en N segundos (N por definir, DEC-170 #10); el panel muestra «Sin conexión con el proveedor desde HH:MM». Es un aviso aparte: no es un estado del viaje ni la condición `SIN_SENAL`, y con el canal caído no se abre ninguna `SIN_SENAL` nueva. Solo audiencia Interna: no aparece en ninguna superficie del cliente ni llega a `reaccion`, `ejecutivo` y `cotizacion`. Un consumidor que reciba un `estado` que no conoce lo trata como «sin aviso».
 type CanalSenal struct {
-	// Desde Instante en que `tracking` detectó la falla, no el de la última muestra recibida (DEC-170 #14b). Presente SOLO con `estado` `caido`; se omite con `normal`. El consumidor lo muestra en `America/Mexico_City`.
+	// Desde Instante en que `tracking` detectó la falla, no el de la última muestra recibida (DEC-170 #14b). Presente SOLO con `estado` `caido`; el servicio nunca emite `caido` sin `desde`. Con `normal` se omite y el consumidor lo ignora si llega. Si llega `caido` sin `desde`, el consumidor muestra el aviso sin hora. Se muestra en `America/Mexico_City`.
 	Desde  *MarcaTiempo     `json:"desde,omitempty"`
 	Estado EstadoCanalSenal `json:"estado"`
 }
@@ -122,9 +122,6 @@ type PosicionUnidadObjeto string
 
 // PosicionesViaje defines model for PosicionesViaje.
 type PosicionesViaje struct {
-	// Canal Estado del canal de entrada de GPS (DEC-170). Opcional y aditivo: se omite si el viaje no está afectado (sin unidades con GPS enlazado, o no en curso) y SIEMPRE con audiencia Cliente.
-	Canal *CanalSenal `json:"canal,omitempty"`
-
 	// Posiciones Una posición por unidad de la escolta. Vacía si el viaje no está en curso o no hay posiciones.
 	Posiciones []PosicionUnidad `json:"posiciones"`
 
@@ -246,12 +243,27 @@ type ClientInterface interface {
 	// ListarVehiculosMotiveSinEnlazar request
 	ListarVehiculosMotiveSinEnlazar(ctx context.Context, params *ListarVehiculosMotiveSinEnlazarParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ObtenerCanalViaje request
+	ObtenerCanalViaje(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListarPosicionesViaje request
 	ListarPosicionesViaje(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 func (c *Client) ListarVehiculosMotiveSinEnlazar(ctx context.Context, params *ListarVehiculosMotiveSinEnlazarParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListarVehiculosMotiveSinEnlazarRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ObtenerCanalViaje(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewObtenerCanalViajeRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -313,6 +325,40 @@ func NewListarVehiculosMotiveSinEnlazarRequest(server string, params *ListarVehi
 		}
 
 		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewObtenerCanalViajeRequest generates requests for ObtenerCanalViaje
+func NewObtenerCanalViajeRequest(server string, id Id) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/viajes/%s/canal", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -403,6 +449,9 @@ type ClientWithResponsesInterface interface {
 	// ListarVehiculosMotiveSinEnlazarWithResponse request
 	ListarVehiculosMotiveSinEnlazarWithResponse(ctx context.Context, params *ListarVehiculosMotiveSinEnlazarParams, reqEditors ...RequestEditorFn) (*ListarVehiculosMotiveSinEnlazarResponse, error)
 
+	// ObtenerCanalViajeWithResponse request
+	ObtenerCanalViajeWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*ObtenerCanalViajeResponse, error)
+
 	// ListarPosicionesViajeWithResponse request
 	ListarPosicionesViajeWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*ListarPosicionesViajeResponse, error)
 }
@@ -426,6 +475,31 @@ func (r ListarVehiculosMotiveSinEnlazarResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ListarVehiculosMotiveSinEnlazarResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ObtenerCanalViajeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *CanalSenal
+	JSON401      *NoAutorizado
+	JSON403      *Prohibido
+	JSON404      *NoEncontrado
+}
+
+// Status returns HTTPResponse.Status
+func (r ObtenerCanalViajeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ObtenerCanalViajeResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -464,6 +538,15 @@ func (c *ClientWithResponses) ListarVehiculosMotiveSinEnlazarWithResponse(ctx co
 		return nil, err
 	}
 	return ParseListarVehiculosMotiveSinEnlazarResponse(rsp)
+}
+
+// ObtenerCanalViajeWithResponse request returning *ObtenerCanalViajeResponse
+func (c *ClientWithResponses) ObtenerCanalViajeWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*ObtenerCanalViajeResponse, error) {
+	rsp, err := c.ObtenerCanalViaje(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseObtenerCanalViajeResponse(rsp)
 }
 
 // ListarPosicionesViajeWithResponse request returning *ListarPosicionesViajeResponse
@@ -516,6 +599,53 @@ func ParseListarVehiculosMotiveSinEnlazarResponse(rsp *http.Response) (*ListarVe
 			return nil, err
 		}
 		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseObtenerCanalViajeResponse parses an HTTP response from a ObtenerCanalViajeWithResponse call
+func ParseObtenerCanalViajeResponse(rsp *http.Response) (*ObtenerCanalViajeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ObtenerCanalViajeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CanalSenal
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest NoAutorizado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Prohibido
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NoEncontrado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
 
 	}
 

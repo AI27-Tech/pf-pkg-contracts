@@ -149,7 +149,7 @@ export interface paths {
          * Detalle interno del viaje con estado canónico (audiencia interna).
          * @description Reenvía a `operacion.obtenerViaje`. Devuelve el `estado` canónico (token de `EstadoViaje`, ADR 19) y las condiciones activas como dato separado, para que el frontend interno derive las acciones ofrecidas desde la máquina de estados generada. Audiencia interna. Un viaje inexistente o fuera del alcance del llamante (DEC-149) responde 404. `ejecutivo` y `reaccion` reciben 403 (DEC-149 #16): Reacción ve el viaje de su caso por `obtenerEmergencia`. `cotizacion` no tiene acceso a los viajes y recibe `403` (DEC-152).
          *
-         *     Suma `canal` (opcional) con el estado del canal de entrada de GPS, tomado de `procesamiento.listarPosicionesViaje` (DEC-170 #13): solo en un viaje afectado (un viaje sin unidades con GPS enlazado no lo trae). El cliente no lo recibe.
+         *     Suma `canal` (opcional) con el estado del canal de entrada de GPS, tomado de `procesamiento.obtenerCanalViaje` (DEC-170 #13). Un viaje afectado (en curso: `EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`, y con al menos una unidad con GPS enlazado) SIEMPRE trae `canal`, con `normal` o `caido`. `canal` ausente significa solo «sin información»: viaje sin GPS, no en curso, o `procesamiento` no respondió. Si `procesamiento` no responde (error, `404`, `403` o tiempo de espera propio y corto de esta llamada), el detalle responde `200` sin `canal`, registra el fallo con métrica (el `403` además como error: es un defecto de configuración) y no reutiliza un valor anterior. Si el estado del detalle ya no es en curso, `bff` descarta el `canal` que traiga la proyección. El cliente no lo recibe.
          */
         get: operations["obtenerViajeInterno"];
         put?: never;
@@ -175,7 +175,7 @@ export interface paths {
          *
          *     La lista trae una posición por unidad de la escolta y va vacía si el viaje no está en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`) o si no hay posiciones. No expone `vehicle_id`, `gps_id` ni el payload crudo del proveedor. Sin campo de frescura: la antigüedad la calcula el consumidor desde `located_at` (DEC-159 #16.9).
          *
-         *     Suma `canal` (opcional): estado del canal de entrada de GPS del viaje afectado (DEC-170 #13), que `bff` reenvía de `procesamiento`. Se omite en un viaje sin unidades con GPS enlazado.
+         *     Suma `canal` (opcional): estado del canal de entrada de GPS del viaje afectado (DEC-170 #13), que `bff` toma de `procesamiento.obtenerCanalViaje`. Mismas reglas que en `obtenerViajeInterno`: afectado (en curso y con al menos una unidad con GPS enlazado) ⇒ siempre presente; ausente solo significa «sin información», y si `procesamiento` no responde se responde `200` sin `canal`. `canal` puede venir con `posiciones` vacías.
          */
         get: operations["listarPosicionesViaje"];
         put?: never;
@@ -2094,7 +2094,7 @@ export interface components {
             viaje: components["schemas"]["ViajeInterno"];
             /** @description Condiciones ortogonales abiertas (dato separado del estado). */
             condiciones_activas: components["schemas"]["CondicionAbierta"][];
-            /** @description Estado del canal de entrada de GPS (DEC-170 #12 a #15), separado de las condiciones. Opcional y aditivo: lo llena solo `obtenerViajeInterno` y solo si el viaje está afectado (en curso y con al menos una unidad con GPS enlazado); se omite en las respuestas de transición y de las demás operaciones que devuelven este esquema. Nunca llega al cliente: `seguirViaje` no lo trae. */
+            /** @description Estado del canal de entrada de GPS (DEC-170 #12 a #15), separado de las condiciones. Opcional y aditivo: lo llena solo `obtenerViajeInterno`. Un viaje afectado (en curso y con al menos una unidad con GPS enlazado) siempre lo trae; ausente significa solo «sin información» (sin GPS, no en curso o `procesamiento` no respondió). Las respuestas de `transicionarViaje`, `fijarEta` y `completarFechaHora` lo omiten: el panel que reemplace su detalle con ellas debe conservar el `canal` que ya tenía. No aparece en ninguna superficie del cliente: `seguirViaje` no lo trae. */
             canal?: components["schemas"]["CanalSenal"];
         };
         /** @description Viaje con su estado canónico, tal como lo expone `operacion` (ADR 19). Los campos mínimos que el frontend interno necesita para derivar acciones y pintar el bucle multi-parada y el estado terminal. */
@@ -2270,10 +2270,10 @@ export interface components {
             /** @description Qué hace la unidad, aparte de `frescura` (DT-35: ese enum no se amplía). Lo calcula el `bff` con el último `estado_vehiculo`, la velocidad y el umbral de frescura de Catálogos. Tabla y orden de evaluación en `MovimientoEscolta` (DEC-165 #2). Ausente cuando la tabla da «omitido» o no hay umbral disponible. */
             movimiento?: components["schemas"]["MovimientoEscolta"];
         };
-        /** @description Estado del canal de entrada de GPS del proveedor, visto desde un viaje afectado (DEC-170 #12 a #15): un viaje en curso con al menos una unidad con GPS enlazado. `caido` cuando el último ciclo de lectura terminó con error o ninguna unidad en marcha reportó en N segundos (N por definir, DEC-170 #10); el panel muestra «Sin conexión con el proveedor desde HH:MM». Es un aviso aparte: no es un estado del viaje ni la condición `SIN_SENAL`, y con el canal caído no se abre ninguna `SIN_SENAL` nueva. Solo audiencia Interna: nunca llega al cliente ni a `reaccion`, `ejecutivo` y `cotizacion`. */
+        /** @description Estado del canal de entrada de GPS del proveedor, visto desde un viaje afectado (DEC-170 #12 a #15). Un viaje está afectado si está en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`, DEC-159) y tiene al menos una unidad con GPS enlazado. En un viaje afectado el objeto SIEMPRE se envía: `normal` con el canal sano, `caido` con la falla. `caido` cuando el último ciclo de lectura terminó con error o ninguna unidad en marcha reportó en N segundos (N por definir, DEC-170 #10); el panel muestra «Sin conexión con el proveedor desde HH:MM». Es un aviso aparte: no es un estado del viaje ni la condición `SIN_SENAL`, y con el canal caído no se abre ninguna `SIN_SENAL` nueva. Solo audiencia Interna: no aparece en ninguna superficie del cliente ni llega a `reaccion`, `ejecutivo` y `cotizacion`. Un consumidor que reciba un `estado` que no conoce lo trata como «sin aviso». */
         CanalSenal: {
             estado: components["schemas"]["EstadoCanalSenal"];
-            /** @description Instante en que `tracking` detectó la falla, no el de la última muestra recibida (DEC-170 #14b). Presente SOLO con `estado` `caido`; se omite con `normal`. El consumidor lo muestra en `America/Mexico_City`. */
+            /** @description Instante en que `tracking` detectó la falla, no el de la última muestra recibida (DEC-170 #14b). Presente SOLO con `estado` `caido`; el servicio nunca emite `caido` sin `desde`. Con `normal` se omite y el consumidor lo ignora si llega. Si llega `caido` sin `desde`, el consumidor muestra el aviso sin hora. Se muestra en `America/Mexico_City`. */
             desde?: components["schemas"]["MarcaTiempo"];
         };
         /** @enum {string} */
@@ -2371,7 +2371,7 @@ export interface components {
             viaje_id: components["schemas"]["Id"];
             /** @description Una posición por unidad de la escolta. Vacía si el viaje no está en curso o no hay posiciones. */
             posiciones: components["schemas"]["PosicionUnidad"][];
-            /** @description Estado del canal de entrada de GPS (DEC-170 #12 a #15). Opcional y aditivo: se omite si el viaje no está afectado (sin unidades con GPS enlazado, o no en curso). Solo lo reciben los roles que ya leen posiciones; nunca el cliente. */
+            /** @description Estado del canal de entrada de GPS (DEC-170 #12 a #15). Opcional y aditivo: un viaje afectado (en curso y con al menos una unidad con GPS enlazado) siempre lo trae; ausente significa solo «sin información». Solo lo reciben los roles que ya leen posiciones; no aparece en ninguna superficie del cliente. */
             canal?: components["schemas"]["CanalSenal"];
         };
         /** @description Última posición de una unidad. Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo del proveedor. */

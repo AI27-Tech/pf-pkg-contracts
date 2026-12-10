@@ -13,8 +13,9 @@
 #
 # En `tracer.54` (E2-T13, DEC-165) la posición suma `direccion` (opcional; solo se entrega a la audiencia Interna).
 #
-# En `tracer.56` (E2-T15, DEC-170) `PosicionesViaje` suma `canal` (opcional): el estado del canal
-# de entrada de GPS. Solo la audiencia Interna lo recibe; es la fuente del `bff` para el detalle y las posiciones.
+# En `tracer.56` (E2-T15, DEC-170) se suma la lectura `obtenerCanalViaje`: el estado del canal de
+# entrada de GPS de un viaje. Solo audiencia Interna; es la fuente del `bff` para `canal` en el
+# detalle del viaje y en las posiciones. `PosicionesViaje` no cambia.
 #
 # FUERA: la traza histórica, la frescura calculada (DEC-159 #16.9: C muestra hora
 # y antigüedad, sin `Stale`; la antigüedad la calcula el consumidor desde
@@ -42,6 +43,8 @@ security:
 - bearerCognito: []
 
 tags:
+- name: canal
+  description: Estado del canal de entrada de GPS del proveedor, visto desde un viaje.
 - name: posiciones
   description: Última posición conocida de cada unidad de la escolta de un viaje.
 - name: vehiculos-motive
@@ -91,20 +94,52 @@ paths:
         Interna con los roles que ya leen posiciones recibe su valor. `bff` la mapea a la forma del cliente
         (`PosicionEscoltaCliente`) sin `unidad_id` ni datos internos.
 
-
-        Canal de entrada (DEC-170 #12 a #15): con audiencia Interna la
-        respuesta trae `canal` si el viaje está afectado (en curso y con al
-        menos una unidad con GPS enlazado); si no, se omite. Con audiencia
-        Cliente `canal` se omite SIEMPRE, sea cual sea el estado del canal. El
-        `bff` es el único consumidor y es quien lo reenvía en
-        `obtenerViajeInterno` y `listarPosicionesViaje`; para el detalle basta
-        leer `canal` de esta misma respuesta.
       responses:
         "200":
           description: Posiciones de la escolta (posiblemente vacía).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/PosicionesViaje"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+        "404": {$ref: "_comunes.yaml#/components/responses/NoEncontrado"}
+
+  # E2-T15, DEC-170 #12 a #15 y #17. Ruta ligera: solo el estado del canal, sin
+  # coordenadas ni `direccion`. Solo audiencia Interna, así el cliente no tiene
+  # ruta a este dato (DEC-172 #5).
+  /api/v1/viajes/{id}/canal:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema: {$ref: "_comunes.yaml#/components/schemas/Id"}
+    get:
+      operationId: obtenerCanalViaje
+      tags: [canal]
+      summary: Obtener el estado del canal de entrada de GPS de un viaje afectado.
+      description: >-
+        Devuelve `CanalSenal` (`estado`, `desde`) del viaje y nada más. Un viaje
+        está afectado si está en curso (`EN_EMBARQUE`, `EN_TRANSITO`,
+        `EN_DESTINO` o `EN_DESCARGA`, DEC-159) y tiene al menos una unidad con
+        GPS enlazado. Si está afectado, `200` con `canal` SIEMPRE presente:
+        `normal` con el canal sano, `caido` con la falla detectada. Si no está
+        afectado (sin unidades con GPS enlazado, o no en curso), `204` sin
+        cuerpo. `404` solo si el viaje no existe en la proyección de
+        `procesamiento`.
+
+
+        Solo audiencia Interna: cualquier otra audiencia, incluida Cliente,
+        recibe `403` (DEC-172 #5). Servicio a servicio, `bff` es el único
+        consumidor y decide el rol: los mismos que leen posiciones. No expone
+        posiciones ni `direccion`.
+      responses:
+        "200":
+          description: Viaje afectado; estado del canal.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CanalSenal"}
+        "204":
+          description: Viaje no afectado (sin unidades con GPS enlazado, o no en curso); no hay aviso.
         "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
         "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
         "404": {$ref: "_comunes.yaml#/components/responses/NoEncontrado"}
@@ -207,10 +242,6 @@ components:
             Una posición por unidad de la escolta. Vacía si el viaje no está en
             curso o no hay posiciones.
           items: {$ref: "#/components/schemas/PosicionUnidad"}
-        canal:
-          allOf: [{$ref: "#/components/schemas/CanalSenal"}]
-          description: >-
-            Estado del canal de entrada de GPS (DEC-170). Opcional y aditivo: se omite si el viaje no está afectado (sin unidades con GPS enlazado, o no en curso) y SIEMPRE con audiencia Cliente.
 
     PosicionUnidad:
       type: object
@@ -283,14 +314,18 @@ components:
       required: [estado]
       description: >-
         Estado del canal de entrada de GPS del proveedor, visto desde un viaje
-        afectado (DEC-170 #12 a #15): un viaje en curso con al menos una unidad
-        con GPS enlazado. `caido` cuando el último ciclo de lectura terminó con
-        error o ninguna unidad en marcha reportó en N segundos (N por definir,
-        DEC-170 #10); el panel muestra «Sin conexión con el proveedor desde
-        HH:MM». Es un aviso aparte: no es un estado del viaje ni la condición
-        `SIN_SENAL`, y con el canal caído no se abre ninguna `SIN_SENAL` nueva.
-        Solo audiencia Interna: nunca llega al cliente ni a `reaccion`,
-        `ejecutivo` y `cotizacion`.
+        afectado (DEC-170 #12 a #15). Un viaje está afectado si está en curso
+        (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`, DEC-159) y
+        tiene al menos una unidad con GPS enlazado. En un viaje afectado el
+        objeto SIEMPRE se envía: `normal` con el canal sano, `caido` con la
+        falla. `caido` cuando el último ciclo de lectura terminó con error o
+        ninguna unidad en marcha reportó en N segundos (N por definir, DEC-170
+        #10); el panel muestra «Sin conexión con el proveedor desde HH:MM». Es
+        un aviso aparte: no es un estado del viaje ni la condición `SIN_SENAL`,
+        y con el canal caído no se abre ninguna `SIN_SENAL` nueva. Solo
+        audiencia Interna: no aparece en ninguna superficie del cliente ni llega
+        a `reaccion`, `ejecutivo` y `cotizacion`. Un consumidor que reciba un
+        `estado` que no conoce lo trata como «sin aviso».
       properties:
         estado: {$ref: "#/components/schemas/EstadoCanalSenal"}
         desde:
@@ -298,7 +333,9 @@ components:
           description: >-
             Instante en que `tracking` detectó la falla, no el de la última
             muestra recibida (DEC-170 #14b). Presente SOLO con `estado`
-            `caido`; se omite con `normal`. El consumidor lo muestra en
+            `caido`; el servicio nunca emite `caido` sin `desde`. Con `normal`
+            se omite y el consumidor lo ignora si llega. Si llega `caido` sin
+            `desde`, el consumidor muestra el aviso sin hora. Se muestra en
             `America/Mexico_City`.
 
     EstadoCanalSenal:
