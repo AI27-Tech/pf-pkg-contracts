@@ -32,6 +32,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/viajes/{id}/canal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Obtener el estado del canal de entrada de GPS de un viaje afectado.
+         * @description Devuelve `CanalSenal` (`estado`, `desde`) del viaje y nada más. Un viaje está afectado si está en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`, DEC-159) y tiene al menos una unidad con GPS enlazado. Si está afectado, `200` con `canal` SIEMPRE presente: `normal` con el canal sano, `caido` con la falla detectada. Si no está afectado (sin unidades con GPS enlazado, o no en curso), `204` sin cuerpo. `404` solo si el viaje no existe en la proyección de `procesamiento`.
+         *
+         *     Solo audiencia Interna: cualquier otra audiencia, incluida Cliente, recibe `403` (DEC-172 #5). Servicio a servicio, `bff` es el único consumidor y decide el rol: los mismos que leen posiciones. No expone posiciones ni `direccion`.
+         *
+         *     Regla de consumo: el consumidor Go decide por `StatusCode()` (`204` ⇒ no afectado, sin aviso) y no por `JSON200 == nil`: un `5xx` o un `200` sin `Content-Type` JSON también dejan `JSON200` nulo y se leerían como «no afectado». Un `5xx` es un fallo y se registra como tal.
+         */
+        get: operations["obtenerCanalViaje"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vehiculos-motive/sin-enlazar": {
         parameters: {
             query?: never;
@@ -125,6 +151,14 @@ export interface components {
             /** @description Dirección legible que manda el proveedor con la posición (DEC-165 #5). Opcional y nullable, como `rumbo` y `velocidad`: `null` u omitida si el proveedor no la mandó. Regla del contrato: con audiencia Cliente es SIEMPRE `null`; solo la audiencia Interna con los mismos roles que esta lectura recibe su valor. Es dato sensible, más que las coordenadas: puede coincidir con un domicilio o con la instalación de otro cliente. No debe escribirse en logs. `bff` nunca la reenvía al cliente. `movimiento` no se calcula aquí: lo calcula `bff` con `estado_vehiculo`, `velocidad` y el umbral de frescura. */
             direccion?: string | null;
         };
+        /** @description Estado del canal de entrada de GPS del proveedor, visto desde un viaje afectado (DEC-170 #12 a #15). Un viaje está afectado si está en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`, DEC-159) y tiene al menos una unidad con GPS enlazado. En un viaje afectado el objeto SIEMPRE se envía: `normal` con el canal sano, `caido` con la falla. `caido` cuando el último ciclo de lectura terminó con error o ninguna unidad en marcha reportó en N segundos (N por definir, DEC-170 #10); el panel muestra «Sin conexión con el proveedor desde HH:MM». Es un aviso aparte: no es un estado del viaje ni la condición `SIN_SENAL`, y con el canal caído no se abre ninguna `SIN_SENAL` nueva. Solo audiencia Interna: no aparece en ninguna superficie del cliente ni llega a `reaccion`, `ejecutivo` y `cotizacion`. Un consumidor que reciba un `estado` que no conoce lo trata como «sin aviso». */
+        CanalSenal: {
+            estado: components["schemas"]["EstadoCanalSenal"];
+            /** @description Instante en que `tracking` detectó la falla, no el de la última muestra recibida (DEC-170 #14b). Presente SOLO con `estado` `caido`; el servicio nunca emite `caido` sin `desde`. Con `normal` se omite y el consumidor lo ignora si llega. Si llega `caido` sin `desde`, el consumidor muestra el aviso sin hora. Se muestra en `America/Mexico_City`. */
+            desde?: components["schemas"]["MarcaTiempo"];
+        };
+        /** @enum {string} */
+        EstadoCanalSenal: "normal" | "caido";
         /**
          * Format: uuid
          * @description Identificador único (UUID). Nunca un correlativo expuesto.
@@ -216,6 +250,38 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PosicionesViaje"];
                 };
+            };
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
+            404: components["responses"]["NoEncontrado"];
+        };
+    };
+    obtenerCanalViaje: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Viaje afectado; estado del canal. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CanalSenal"];
+                };
+            };
+            /** @description Viaje no afectado (sin unidades con GPS enlazado, o no en curso); no hay aviso. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: components["responses"]["NoAutorizado"];
             403: components["responses"]["Prohibido"];
