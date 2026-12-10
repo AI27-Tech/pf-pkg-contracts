@@ -132,6 +132,12 @@ paths:
         recibe `403` (DEC-172 #5). Servicio a servicio, `bff` es el único
         consumidor y decide el rol: los mismos que leen posiciones. No expone
         posiciones ni `direccion`.
+
+
+        Regla de consumo: el consumidor Go decide por `StatusCode()` (`204` ⇒
+        no afectado, sin aviso) y no por `JSON200 == nil`: un `5xx` o un `200`
+        sin `Content-Type` JSON también dejan `JSON200` nulo y se leerían como
+        «no afectado». Un `5xx` es un fallo y se registra como tal.
       responses:
         "200":
           description: Viaje afectado; estado del canal.

@@ -175,7 +175,7 @@ export interface paths {
          *
          *     La lista trae una posición por unidad de la escolta y va vacía si el viaje no está en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`) o si no hay posiciones. No expone `vehicle_id`, `gps_id` ni el payload crudo del proveedor. Sin campo de frescura: la antigüedad la calcula el consumidor desde `located_at` (DEC-159 #16.9).
          *
-         *     Suma `canal` (opcional): estado del canal de entrada de GPS del viaje afectado (DEC-170 #13), que `bff` toma de `procesamiento.obtenerCanalViaje`. Mismas reglas que en `obtenerViajeInterno`: afectado (en curso y con al menos una unidad con GPS enlazado) ⇒ siempre presente; ausente solo significa «sin información», y si `procesamiento` no responde se responde `200` sin `canal`. `canal` puede venir con `posiciones` vacías.
+         *     Suma `canal` (opcional): estado del canal de entrada de GPS del viaje afectado (DEC-170 #13), que `bff` toma de `procesamiento.obtenerCanalViaje`. Mismas reglas que en `obtenerViajeInterno`: afectado (en curso y con al menos una unidad con GPS enlazado) ⇒ siempre presente; ausente solo significa «sin información», y si `procesamiento` no responde se responde `200` sin `canal`. `canal` puede venir con `posiciones` vacías. Si el viaje ya no está en curso, `bff` descarta el `canal`; en esta ruta toma el estado de la lectura del viaje en `operacion` (`obtenerViaje`) que ya hace para validar el alcance, porque `PosicionesViaje` no trae `estado`.
          */
         get: operations["listarPosicionesViaje"];
         put?: never;

@@ -421,6 +421,10 @@ paths:
         menos una unidad con GPS enlazado) ⇒ siempre presente; ausente solo
         significa «sin información», y si `procesamiento` no responde se
         responde `200` sin `canal`. `canal` puede venir con `posiciones` vacías.
+        Si el viaje ya no está en curso, `bff` descarta el `canal`; en esta ruta
+        toma el estado de la lectura del viaje en `operacion` (`obtenerViaje`)
+        que ya hace para validar el alcance, porque `PosicionesViaje` no trae
+        `estado`.
       responses:
         "200":
           description: Posiciones de la escolta (posiblemente vacía).

@@ -7,7 +7,7 @@ Registro de cambios del repositorio. El formato y las reglas están definidos en
 
 **Para quién:** `pf-svc-procesamiento` (calcula y expone el canal en la ruta nueva), `pf-svc-bff` (la llama y llena `canal`), `pf-svc-core` (pin) y `pf-web-frontend-internal` (aviso dentro del viaje). `pf-web-frontend-client` y las demás superficies del cliente no cambian.
 
-**Resumen:** PR 1 de la tarea E2-T15 (E1-HU-041). Ola aditiva: un objeto opcional `canal` con el estado del canal de entrada de GPS, solo para los roles internos que ya leen posiciones. La forma (`canal`, `normal`/`caido`, `desde`), la ruta ligera y las reglas de ausencia fueron confirmadas por el Lead el 2026-12-10 (DEC-170 #17, por registrar en el decision-log).
+**Resumen:** PR 1 de la tarea E2-T15 (E1-HU-041). Ola aditiva: un objeto opcional `canal` con el estado del canal de entrada de GPS, solo para los roles internos que ya leen posiciones. La forma (`canal`, `normal`/`caido`, `desde`), la ruta ligera y las reglas de ausencia fueron confirmadas por el Lead el 2026-12-10 (DEC-170 #17).
 
 **Cambios:**
 - `procesamiento.yaml`: operación nueva `obtenerCanalViaje` (`GET /api/v1/viajes/{id}/canal`), solo audiencia Interna (cualquier otra, incluida Cliente, recibe `403`). Devuelve únicamente `CanalSenal` (`estado`, `desde`): `200` en un viaje afectado, `204` si no está afectado, `404` si el viaje no existe en la proyección. Esquemas nuevos `CanalSenal` y `EstadoCanalSenal` (enum `normal`, `caido`, con `x-enum-varnames` prefijados). `PosicionesViaje` NO cambia y no hay excepción de audiencia Cliente. `info.version` a `0.1.0-tracer.56`.
@@ -24,8 +24,6 @@ Registro de cambios del repositorio. El formato y las reglas están definidos en
 - `ViajeDetalle` también lo devuelven `transicionarViaje`, `fijarEta` y `completarFechaHora`. Sus respuestas omiten `canal`: el panel que reemplace su detalle con ellas debe conservar el `canal` que ya tenía (E2-T15 PR 4).
 
 **Pendientes que esta ola no resuelve:** N de la detección de falla (DEC-170 #10); el valor del tiempo de espera de `bff` hacia `procesamiento`; la alarma «sin mensajes de entrada» para infra. Con `procesamiento` caído el panel no muestra aviso aunque la señal esté caída; es el costo aceptado de no agregar `desconocido`.
-
-**Número de ola:** `.56` es el siguiente libre. La ola de DEC-172 (`hitos_alcanzados` y las dos obsolescencias) todavía no tiene número; si se abre antes de que esta tague, tocará `bff.yaml` y `VERSION`. Por git-workflow §7 gana el número quien tague primero sobre `-m`; quien no, rebasa y toma el siguiente, y se registra en el decision-log.
 
 **Compatibilidad:** aditiva. `breaking-openapi` contra `v0.1.0-tracer.55` y `buf breaking` pasan; no hay `rompimientos/` nuevo. Orden de despliegue: contrato, `procesamiento`, `bff`, `core`; un consumidor previo ignora el campo opcional.
 

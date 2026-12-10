@@ -46,6 +46,8 @@ export interface paths {
          * @description Devuelve `CanalSenal` (`estado`, `desde`) del viaje y nada más. Un viaje está afectado si está en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`, DEC-159) y tiene al menos una unidad con GPS enlazado. Si está afectado, `200` con `canal` SIEMPRE presente: `normal` con el canal sano, `caido` con la falla detectada. Si no está afectado (sin unidades con GPS enlazado, o no en curso), `204` sin cuerpo. `404` solo si el viaje no existe en la proyección de `procesamiento`.
          *
          *     Solo audiencia Interna: cualquier otra audiencia, incluida Cliente, recibe `403` (DEC-172 #5). Servicio a servicio, `bff` es el único consumidor y decide el rol: los mismos que leen posiciones. No expone posiciones ni `direccion`.
+         *
+         *     Regla de consumo: el consumidor Go decide por `StatusCode()` (`204` ⇒ no afectado, sin aviso) y no por `JSON200 == nil`: un `5xx` o un `200` sin `Content-Type` JSON también dejan `JSON200` nulo y se leerían como «no afectado». Un `5xx` es un fallo y se registra como tal.
          */
         get: operations["obtenerCanalViaje"];
         put?: never;
