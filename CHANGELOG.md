@@ -3,6 +3,20 @@
 Registro de cambios del repositorio. El formato y las reglas están definidos en
 `.kiro/steering/changelog.md`. Entradas en español, las más recientes primero.
 
+## 2026-12-21 [docs] — README al día con el estado de `-d`
+
+**Resumen:** El README seguía describiendo el corte `tracer.2`. Se alinea con `VERSION` (`tracer.56`), con los doce paquetes Go y con el tooling real.
+
+**Cambios:**
+- Sustituye «qué congela `tracer.2`» por «qué cubre» y deja `VERSION` y este CHANGELOG como fuente de la ola vigente.
+- Agrega `procesamiento` (OpenAPI y cliente Go), `rompimientos/`, `breaking-gate`, `check-version-ts`, `test-breaking-gate` y los workflows de promoción.
+- Corrige «nueve paquetes» a doce, los ejemplos de `go get` y las versiones de herramientas (Go 1.27, Node 24, buf 1.45.0).
+- Documenta la allowlist de rupturas, el aviso de renombrado de enums al subir el pin y la regla de número de ola.
+
+**Archivos modificados:**
+- `README.md`
+- `CHANGELOG.md`
+
 ## 2026-12-10 12:59 [tracer.56] — aviso de canal de señal caído: campo `canal` en el detalle del viaje y en las posiciones, y lectura `obtenerCanalViaje` (E2-T15, DEC-170)
 
 **Para quién:** `pf-svc-procesamiento` (calcula y expone el canal en la ruta nueva), `pf-svc-bff` (la llama y llena `canal`), `pf-svc-core` (pin) y `pf-web-frontend-internal` (aviso dentro del viaje). `pf-web-frontend-client` y las demás superficies del cliente no cambian.
