@@ -3,6 +3,37 @@
 Registro de cambios del repositorio. El formato y las reglas están definidos en
 `.kiro/steering/changelog.md`. Entradas en español, las más recientes primero.
 
+## 2026-12-22 12:00 [tracer.58] — lectura de flota para el mapa del dashboard: `GET /api/v1/flota/estado-vivo` en `bff` y `listarEstadoVivoFlota` en `procesamiento` (DEC-179)
+
+**Para quién:** `pf-svc-procesamiento` (sirve la lectura interna), `pf-svc-bff` (resuelve el alcance una vez y la expone), `pf-svc-core` (pin) y `pf-web-frontend-internal` (el mapa deja de leer viaje por viaje). `pf-web-frontend-client` no cambia: el cliente recibe `403`.
+
+**Resumen:** ola aditiva. Una sola lectura devuelve los viajes en curso del alcance del usuario, agrupados por viaje, con las posiciones en la forma de `listarPosicionesViaje` y el canal de señal una vez. Forma, alcance y paginación decididos por el Lead el 2026-12-21 (DEC-179).
+
+**Cambios:**
+- `procesamiento.yaml`: operación `listarEstadoVivoFlota` (`GET /api/v1/flota/estado-vivo`, tag `flota`), solo audiencia Interna. Query: `alcance` (`todos` | `clientes`, obligatorio), `cliente_id` (repetido) y `cursor`. Esquemas `EstadoVivoFlota` y `ViajeEstadoVivo`. `info.version` a `0.1.0-tracer.58`.
+- `bff.yaml`: misma operación pública (`listarEstadoVivoFlota`, query `cursor`), tag `flota`, con `PosicionUnidad` (incluye `movimiento`). Respuestas `200`, `400`, `401`, `403` y `503`.
+- `VERSION` y `packages/api-client-ts/package.json` (y su lock) a `v0.1.0-tracer.58`. Regenerados Go y TS con `make generate`.
+
+**Reglas del contrato:**
+- Viajes en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO`, `EN_DESCARGA`) del alcance. Un viaje en curso sin posiciones viene con `posiciones` vacía.
+- Alcance una vez por petición. `bff` evalúa audiencia y rol antes de llamar a nada. `jefe_operativo` y `administrador`: todos (`alcance=todos`). `monitorista`, `supervisor` y `coordinador`: sus clientes efectivos (`alcance=clientes`, DEC-149 #18). `reaccion`, `ejecutivo`, `cotizacion` y Cliente: `403`. `tracking` filtra por el `cliente_id` de su proyección. Sin `404`: lo fuera de alcance no aparece. `alcance` es explícito para que una lista vacía de clientes nunca se lea como «todos»: `clientes` sin ids responde `200` con `viajes` vacía; `todos` con `cliente_id` responde `400`.
+- Cursor opaco por `viaje_id`, orden ascendente, hasta 200 viajes por página (`maxItems: 200`), sin parámetro de tamaño. Cursor inválido: `400`. Cada página es su propio corte; no hay instantánea entre páginas.
+- `generado_en` es el corte de la página; ninguna posición es posterior. `canal` va una vez (DEC-170); cada viaje trae `canal_afectado`. Con algún viaje afectado `canal` siempre está presente; ausente significa «sin información». Un `estado` de canal desconocido se trata como «sin aviso».
+- `movimiento` lo calcula `bff` con el umbral de frescura leído una vez por petición; sin umbral se omite.
+- Sin `vehicle_id`, `gps_id`, payload crudo, económico ni placas. `direccion` solo para audiencia Interna y nunca en logs.
+- `503` en `bff` si `procesamiento` no responde, falla o vence el tiempo de espera; sin lectura parcial ni corte anterior. Si solo falta el canal no hay degradación: viene en la misma respuesta.
+- Fuera: resaltado de incidencias y emergencias (el panel lo sigue tomando de donde lo toma hoy).
+
+**Preguntas abiertas (van en el PR):** (1) el repo no tenía ningún `503` previo; el patrón existente de degradación es «`200` sin `canal`». Se usó `503` solo para la falla de la lectura completa. (2) `cliente_id` viaja en la URL; un usuario con muchos clientes puede rebasar el límite de URL de un intermediario. Si preocupa, la alternativa es un `POST` de lectura. (3) Orden de despliegue y tiempo de espera de `bff` hacia `procesamiento` quedan para los PR de servicio.
+
+**Compatibilidad:** aditiva. `breaking-openapi` contra `v0.1.0-tracer.56` pasa. Orden de despliegue: contrato, `procesamiento`, `bff`, `core`, frontend.
+
+**Aviso al subir el pin del cliente Go (git-workflow §8):** sin renombres de constantes. El enum del query `alcance` lleva `x-enum-varnames` prefijados (`AlcanceFlotaTodos`, `AlcanceFlotaClientes`); `estado` es `string` sin enum a propósito.
+
+**Va después de `tracer.57`** (`ViajeInterno.cliente`, PR #201): rebasar sobre `-d` antes del merge. Los dos tocan `VERSION`, `package*.json` y este archivo.
+
+**Tags:** DOS al publicarse (git-workflow §9): `v0.1.0-tracer.58` y `packages/api-client-go/v0.1.0-tracer.58`, sobre el mismo commit de `-m`. No se crean en este PR.
+
 ## 2026-12-22 11:40 [tracer.57] — `ViajeInterno.cliente`: nombre del cliente en el detalle interno del viaje (DEC-184)
 
 **Para quién:** `pf-svc-bff` (llena `cliente` en `obtenerViajeInterno`), `pf-svc-core` (pin) y `pf-web-frontend-internal` (muestra el nombre en el detalle). El portal del cliente no cambia.

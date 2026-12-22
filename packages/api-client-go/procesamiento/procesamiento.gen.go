@@ -37,6 +37,12 @@ const (
 	Unidad PosicionUnidadObjeto = "unidad"
 )
 
+// Defines values for ListarEstadoVivoFlotaParamsAlcance.
+const (
+	AlcanceFlotaClientes ListarEstadoVivoFlotaParamsAlcance = "clientes"
+	AlcanceFlotaTodos    ListarEstadoVivoFlotaParamsAlcance = "todos"
+)
+
 // CanalSenal Estado del canal de entrada de GPS del proveedor, visto desde un viaje afectado (DEC-170 #12 a #15). Un viaje está afectado si está en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`, DEC-159) y tiene al menos una unidad con GPS enlazado. En un viaje afectado el objeto SIEMPRE se envía: `normal` con el canal sano, `caido` con la falla. `caido` cuando el último ciclo de lectura terminó con error o ninguna unidad en marcha reportó en N segundos (N por definir, DEC-170 #10); el panel muestra «Sin conexión con el proveedor desde HH:MM». Es un aviso aparte: no es un estado del viaje ni la condición `SIN_SENAL`, y con el canal caído no se abre ninguna `SIN_SENAL` nueva. Solo audiencia Interna: no aparece en ninguna superficie del cliente ni llega a `reaccion`, `ejecutivo` y `cotizacion`. Un consumidor que reciba un `estado` que no conoce lo trata como «sin aviso».
 type CanalSenal struct {
 	// Desde Instante en que `tracking` detectó la falla, no el de la última muestra recibida (DEC-170 #14b). Presente SOLO con `estado` `caido`; el servicio nunca emite `caido` sin `desde`. Con `normal` se omite y el consumidor lo ignora si llega. Si llega `caido` sin `desde`, el consumidor muestra el aviso sin hora. Se muestra en `America/Mexico_City`.
@@ -64,6 +70,21 @@ type Error struct {
 
 // EstadoCanalSenal defines model for EstadoCanalSenal.
 type EstadoCanalSenal string
+
+// EstadoVivoFlota defines model for EstadoVivoFlota.
+type EstadoVivoFlota struct {
+	// Canal Estado del canal de entrada de GPS, una sola vez (DEC-170). Presente siempre que algún viaje de la página tenga `canal_afectado`; puede omitirse si ninguno lo tiene.
+	Canal *CanalSenal `json:"canal,omitempty"`
+
+	// CursorSiguiente Cursor por `viaje_id` de la siguiente página, mismo formato que `Cursor`; null si no hay más.
+	CursorSiguiente *string `json:"cursor_siguiente"`
+
+	// GeneradoEn Instante en que se leyó esta página (el corte).
+	GeneradoEn MarcaTiempo `json:"generado_en"`
+
+	// Viajes Viajes en curso del alcance, orden ascendente por `viaje_id`; hasta 200 por página.
+	Viajes []ViajeEstadoVivo `json:"viajes"`
+}
 
 // Id Identificador único (UUID). Nunca un correlativo expuesto.
 type Id = openapi_types.UUID
@@ -150,6 +171,24 @@ type VehiculoMotiveVisto struct {
 	Vin *string `json:"vin"`
 }
 
+// ViajeEstadoVivo defines model for ViajeEstadoVivo.
+type ViajeEstadoVivo struct {
+	// CanalAfectado `true` si el aviso de `canal` aplica a este viaje (en curso con al menos una unidad con GPS enlazado, DEC-170 #15).
+	CanalAfectado bool `json:"canal_afectado"`
+
+	// ClienteId Cliente del viaje, tal como lo guarda la proyección de este servicio.
+	ClienteId Id `json:"cliente_id"`
+
+	// Estado Token de estado del viaje (ADR 19). Siempre uno de los de curso: `EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`. Sin enum a propósito: un enum nuevo prefijaría constantes (git-workflow §8).
+	Estado string `json:"estado"`
+
+	// Posiciones Una posición por unidad de la escolta; vacía si ninguna tiene posición.
+	Posiciones []PosicionUnidad `json:"posiciones"`
+
+	// ViajeId Identificador único (UUID). Nunca un correlativo expuesto.
+	ViajeId Id `json:"viaje_id"`
+}
+
 // NoAutorizado defines model for NoAutorizado.
 type NoAutorizado = Error
 
@@ -161,6 +200,19 @@ type Prohibido = Error
 
 // SolicitudInvalida defines model for SolicitudInvalida.
 type SolicitudInvalida = Error
+
+// ListarEstadoVivoFlotaParams defines parameters for ListarEstadoVivoFlota.
+type ListarEstadoVivoFlotaParams struct {
+	// Alcance `todos`: viajes en curso de todos los clientes. `clientes`: solo los de los `cliente_id` de la consulta.
+	Alcance ListarEstadoVivoFlotaParamsAlcance `form:"alcance" json:"alcance"`
+
+	// ClienteId Cliente del alcance; se repite una vez por cliente. Solo con `alcance=clientes`. Riesgo conocido: la lista viaja en la URL, así que el consumidor debe tener presente el límite de longitud de la URL de los servidores intermedios si un usuario tiene muchos clientes.
+	ClienteId *[]Id   `form:"cliente_id,omitempty" json:"cliente_id,omitempty"`
+	Cursor    *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListarEstadoVivoFlotaParamsAlcance defines parameters for ListarEstadoVivoFlota.
+type ListarEstadoVivoFlotaParamsAlcance string
 
 // ListarVehiculosMotiveSinEnlazarParams defines parameters for ListarVehiculosMotiveSinEnlazar.
 type ListarVehiculosMotiveSinEnlazarParams struct {
@@ -240,6 +292,9 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 
 // The interface specification for the client above.
 type ClientInterface interface {
+	// ListarEstadoVivoFlota request
+	ListarEstadoVivoFlota(ctx context.Context, params *ListarEstadoVivoFlotaParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListarVehiculosMotiveSinEnlazar request
 	ListarVehiculosMotiveSinEnlazar(ctx context.Context, params *ListarVehiculosMotiveSinEnlazarParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -248,6 +303,18 @@ type ClientInterface interface {
 
 	// ListarPosicionesViaje request
 	ListarPosicionesViaje(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+func (c *Client) ListarEstadoVivoFlota(ctx context.Context, params *ListarEstadoVivoFlotaParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListarEstadoVivoFlotaRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 func (c *Client) ListarVehiculosMotiveSinEnlazar(ctx context.Context, params *ListarVehiculosMotiveSinEnlazarParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -284,6 +351,83 @@ func (c *Client) ListarPosicionesViaje(ctx context.Context, id Id, reqEditors ..
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewListarEstadoVivoFlotaRequest generates requests for ListarEstadoVivoFlota
+func NewListarEstadoVivoFlotaRequest(server string, params *ListarEstadoVivoFlotaParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/flota/estado-vivo")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if queryFrag, err := runtime.StyleParamWithLocation("form", true, "alcance", runtime.ParamLocationQuery, params.Alcance); err != nil {
+			return nil, err
+		} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+			return nil, err
+		} else {
+			for k, v := range parsed {
+				for _, v2 := range v {
+					queryValues.Add(k, v2)
+				}
+			}
+		}
+
+		if params.ClienteId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "cliente_id", runtime.ParamLocationQuery, *params.ClienteId); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "cursor", runtime.ParamLocationQuery, *params.Cursor); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
 }
 
 // NewListarVehiculosMotiveSinEnlazarRequest generates requests for ListarVehiculosMotiveSinEnlazar
@@ -446,6 +590,9 @@ func WithBaseURL(baseURL string) ClientOption {
 
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
+	// ListarEstadoVivoFlotaWithResponse request
+	ListarEstadoVivoFlotaWithResponse(ctx context.Context, params *ListarEstadoVivoFlotaParams, reqEditors ...RequestEditorFn) (*ListarEstadoVivoFlotaResponse, error)
+
 	// ListarVehiculosMotiveSinEnlazarWithResponse request
 	ListarVehiculosMotiveSinEnlazarWithResponse(ctx context.Context, params *ListarVehiculosMotiveSinEnlazarParams, reqEditors ...RequestEditorFn) (*ListarVehiculosMotiveSinEnlazarResponse, error)
 
@@ -454,6 +601,31 @@ type ClientWithResponsesInterface interface {
 
 	// ListarPosicionesViajeWithResponse request
 	ListarPosicionesViajeWithResponse(ctx context.Context, id Id, reqEditors ...RequestEditorFn) (*ListarPosicionesViajeResponse, error)
+}
+
+type ListarEstadoVivoFlotaResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *EstadoVivoFlota
+	JSON400      *SolicitudInvalida
+	JSON401      *NoAutorizado
+	JSON403      *Prohibido
+}
+
+// Status returns HTTPResponse.Status
+func (r ListarEstadoVivoFlotaResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListarEstadoVivoFlotaResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
 }
 
 type ListarVehiculosMotiveSinEnlazarResponse struct {
@@ -531,6 +703,15 @@ func (r ListarPosicionesViajeResponse) StatusCode() int {
 	return 0
 }
 
+// ListarEstadoVivoFlotaWithResponse request returning *ListarEstadoVivoFlotaResponse
+func (c *ClientWithResponses) ListarEstadoVivoFlotaWithResponse(ctx context.Context, params *ListarEstadoVivoFlotaParams, reqEditors ...RequestEditorFn) (*ListarEstadoVivoFlotaResponse, error) {
+	rsp, err := c.ListarEstadoVivoFlota(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListarEstadoVivoFlotaResponse(rsp)
+}
+
 // ListarVehiculosMotiveSinEnlazarWithResponse request returning *ListarVehiculosMotiveSinEnlazarResponse
 func (c *ClientWithResponses) ListarVehiculosMotiveSinEnlazarWithResponse(ctx context.Context, params *ListarVehiculosMotiveSinEnlazarParams, reqEditors ...RequestEditorFn) (*ListarVehiculosMotiveSinEnlazarResponse, error) {
 	rsp, err := c.ListarVehiculosMotiveSinEnlazar(ctx, params, reqEditors...)
@@ -556,6 +737,53 @@ func (c *ClientWithResponses) ListarPosicionesViajeWithResponse(ctx context.Cont
 		return nil, err
 	}
 	return ParseListarPosicionesViajeResponse(rsp)
+}
+
+// ParseListarEstadoVivoFlotaResponse parses an HTTP response from a ListarEstadoVivoFlotaWithResponse call
+func ParseListarEstadoVivoFlotaResponse(rsp *http.Response) (*ListarEstadoVivoFlotaResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListarEstadoVivoFlotaResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EstadoVivoFlota
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SolicitudInvalida
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest NoAutorizado
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Prohibido
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseListarVehiculosMotiveSinEnlazarResponse parses an HTTP response from a ListarVehiculosMotiveSinEnlazarWithResponse call
