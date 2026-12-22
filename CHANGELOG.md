@@ -3,7 +3,7 @@
 Registro de cambios del repositorio. El formato y las reglas están definidos en
 `.kiro/steering/changelog.md`. Entradas en español, las más recientes primero.
 
-## 2026-12-22 [tracer.57] — `ViajeInterno.cliente`: nombre del cliente en el detalle interno del viaje (DEC-184)
+## 2026-12-22 11:40 [tracer.57] — `ViajeInterno.cliente`: nombre del cliente en el detalle interno del viaje (DEC-184)
 
 **Para quién:** `pf-svc-bff` (llena `cliente` en `obtenerViajeInterno`), `pf-svc-core` (pin) y `pf-web-frontend-internal` (muestra el nombre en el detalle). El portal del cliente no cambia.
 
