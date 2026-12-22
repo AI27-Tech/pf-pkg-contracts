@@ -2151,6 +2151,9 @@ type ViajeEmergencia struct {
 
 // ViajeInterno Viaje con su estado canónico, tal como lo expone `operacion` (ADR 19). Los campos mínimos que el frontend interno necesita para derivar acciones y pintar el bucle multi-parada y el estado terminal.
 type ViajeInterno struct {
+	// Cliente Cliente del viaje con su nombre (DEC-184): el mismo `ClienteViajeResumen` que trae `ViajeResumen` en la bandeja. Opcional y aditivo; `cliente_id` se conserva. Solo audiencia Interna. Solo `obtenerViajeInterno` lo llena: las respuestas de `transicionarViaje`, `fijarEta` y `completarFechaHora` lo omiten, y el panel que reemplace su detalle con ellas debe conservar el último `cliente` conocido y no borrarlo cuando falta. Ausente también si el viaje no tiene cliente. Si falta `nombre`, el consumidor muestra el `id`.
+	Cliente *ClienteViajeResumen `json:"cliente,omitempty"`
+
 	// ClienteId Opcional; mismo formato que `Id`. null si no aplica.
 	ClienteId *openapi_types.UUID `json:"cliente_id"`
 
