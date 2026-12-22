@@ -192,8 +192,7 @@ paths:
         último viaje devuelto, no el siguiente, y no está atado al `alcance`.
         Hasta 200 viajes por página, sin parámetro de tamaño. La página que
         termina exactamente en el último viaje lleva `cursor_siguiente: null`
-        y nunca hay una página vacía de relleno: el servicio lee 201 y emite
-        cursor solo si existe el 201. Un cursor que no es
+        y nunca hay una página vacía de relleno. Un cursor que no es
         uno emitido por este servicio responde `400`. Un viaje que deja de estar
         en curso entre páginas simplemente no aparece; uno que entra en curso con
         un `viaje_id` menor que el cursor aparece hasta la siguiente lectura.

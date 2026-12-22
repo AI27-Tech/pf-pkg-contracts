@@ -11594,6 +11594,7 @@ type ListarEstadoVivoFlotaResponse struct {
 	JSON400      *SolicitudInvalida
 	JSON401      *NoAutorizado
 	JSON403      *Prohibido
+	JSON409      *Error
 	JSON503      *Error
 }
 
@@ -16530,6 +16531,13 @@ func ParseListarEstadoVivoFlotaResponse(rsp *http.Response) (*ListarEstadoVivoFl
 			return nil, err
 		}
 		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
 		var dest Error

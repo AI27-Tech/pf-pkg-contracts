@@ -199,15 +199,14 @@ export interface paths {
          *
          *     Audiencia y rol. Solo audiencia Interno: el Cliente recibe `403`. `jefe_operativo` y `administrador` leen todos los clientes; `monitorista`, `supervisor` y `coordinador`, solo los de sus clientes efectivos («mis clientes» y, por la jerarquía, los de sus subordinados, DEC-149 #18); `reaccion`, `ejecutivo` y `cotizacion` reciben `403`. Es el mismo alcance que `listarPosicionesViaje`, pero aquí no hay `404`: lo que está fuera de alcance no aparece. Un usuario sin clientes recibe `200` con `viajes` vacía; nunca se interpreta como «todos».
          *
-         *     Alcance, una vez por petición. `bff` evalúa audiencia y rol antes de llamar a nada, obtiene la lista de clientes del usuario (o `todos` para `jefe_operativo` y `administrador`) y la pasa a `procesamiento` (`alcance` y `cliente_id`), que filtra por el `cliente_id` de su proyección. `bff` es el ÚNICO llamador de confianza de esa ruta interna: `alcance` y `cliente_id` los fija `bff` a partir de «mis clientes» del token y NUNCA de la petición del usuario (esta operación pública ni siquiera los declara, y `bff` descarta cualquiera que llegue); la ruta de `procesamiento` no se publica por el gateway público. Tope de 150 clientes por lectura: `bff` NO parte el alcance en varias llamadas (rompería el orden y el cursor por `viaje_id`); por encima del tope rechaza la lectura con `503`, con métrica y sin ids en logs, hasta que exista la variante POST de lectura de `procesamiento`. No consulta el alcance viaje por viaje ni llama a `obtenerCanalViaje` por viaje.
-         *
+         *     Alcance, una vez por petición. `bff` evalúa audiencia y rol antes de llamar a nada, obtiene la lista de clientes del usuario (o `todos` para `jefe_operativo` y `administrador`) y la pasa a `procesamiento` (`alcance` y `cliente_id`), que filtra por el `cliente_id` de su proyección. `bff` es el ÚNICO llamador de confianza de esa ruta interna: `alcance` y `cliente_id` los fija `bff` a partir de «mis clientes» del token y NUNCA de la petición del usuario (esta operación pública ni siquiera los declara, y `bff` descarta cualquiera que llegue); la ruta de `procesamiento` no se publica por el gateway público. Tope de 150 clientes por lectura: `bff` NO parte el alcance en varias llamadas (rompería el orden y el cursor por `viaje_id`). Por encima del tope rechaza la lectura con `409` y `codigo` `alcance_excede_limite`, sin llamar a `procesamiento` y sin ids en logs. No consulta el alcance viaje por viaje ni llama a `obtenerCanalViaje` por viaje.
          *     Corte. `generado_en` es el corte de la página, el que reporta `procesamiento`; con un usuario sin clientes `bff` responde sin llamar a `procesamiento` y pone él `generado_en`. Cada página es su propio corte.
          *
          *     Canal (DEC-170). `canal` va UNA vez en la respuesta, no por viaje. Cada viaje dice con `canal_afectado` si el aviso le aplica. Si algún viaje de la página es afectado, `canal` está presente (`normal` o `caido`); ausente significa solo «sin información». El consumidor muestra el aviso solo en los viajes con `canal_afectado` y trata un `estado` que no conoce como «sin aviso». No aparece en ninguna superficie del cliente.
          *
          *     `movimiento`. `bff` lo calcula por unidad con el umbral de frescura de Catálogos, que lee UNA vez por petición. Sin umbral disponible se omite `movimiento`, igual que en `listarPosicionesViaje`; no es un error.
          *
-         *     Paginación. Cursor opaco por `viaje_id` (`cursor_siguiente`), orden ascendente por `viaje_id`, hasta 200 viajes por página. El cursor no revela un `viaje_id` y no está atado al alcance. La página que termina exactamente en el último viaje lleva `cursor_siguiente: null`; no hay página vacía de relleno. Un cursor inválido responde `400`. Con 100 viajes en curso cabe una página.
+         *     Paginación. Cursor opaco por `viaje_id` (`cursor_siguiente`), orden ascendente por `viaje_id`, hasta 200 viajes por página. El cursor no revela un `viaje_id` y no está atado al alcance. La página que termina exactamente en el último viaje lleva `cursor_siguiente: null`; no hay página vacía de relleno. Un cursor inválido responde `400`.
          *
          *     Datos que no salen. Sin `vehicle_id`, `gps_id`, payload crudo, número económico ni placas: el panel sigue tomando la escolta del catálogo. `direccion` (DEC-165 #5) solo la ve esta audiencia y NUNCA se escribe en logs. No resalta viajes con incidencia o emergencia abierta: eso queda fuera de esta lectura.
          *
@@ -3995,7 +3994,16 @@ export interface operations {
             400: components["responses"]["SolicitudInvalida"];
             401: components["responses"]["NoAutorizado"];
             403: components["responses"]["Prohibido"];
-            /** @description `procesamiento` no respondió, devolvió error o venció el tiempo de espera, o el alcance efectivo del usuario supera 150 clientes. Sin lectura parcial. */
+            /** @description `codigo` de máquina `alcance_excede_limite`. El alcance efectivo del usuario supera 150 clientes. Es una condición permanente del usuario, no una caída: el panel NO debe reintentar ni sondear de nuevo con el mismo usuario; muestra el aviso y no hay lectura parcial. `bff` lo cuenta con una métrica propia, distinta de la de caída de `procesamiento` (503), y la trata como alerta de configuración de alcance. Se resuelve reduciendo los clientes del usuario o con una variante POST de lectura en una ola posterior. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `procesamiento` no respondió, devolvió error o venció el tiempo de espera. Fallo total de la lectura, sin lectura parcial. Es transitorio: el panel puede reintentar en su siguiente sondeo. */
             503: {
                 headers: {
                     [name: string]: unknown;
