@@ -3,6 +3,36 @@
 Registro de cambios del repositorio. El formato y las reglas están definidos en
 `.kiro/steering/changelog.md`. Entradas en español, las más recientes primero.
 
+## 2026-12-22 16:30 [tracer.59] — `ViajeSeguimiento` gana `origen`, `destinos` y `fecha_hora_servicio` (DEC-167 #9, DT-42)
+
+**Para quién:** `pf-svc-bff` (llena los campos en `seguirViaje` y en `transicionarViajeCliente` desde lo que ya lee de `operacion`), `pf-svc-core` (pin) y `pf-web-frontend-client` (el detalle del viaje lee de `seguirViaje` y deja de recorrer `listarViajes`; tarjeta de Gonzalo).
+
+**Resumen:** ola aditiva. La respuesta de `seguirViaje` (audiencia Cliente) incluye el origen, los destinos y la fecha y hora del servicio del propio viaje del cliente. Salda DT-42.
+
+**Cambios:**
+- `bff.yaml`: `ViajeSeguimiento` suma tres propiedades opcionales (los `required` no cambian). `origen`: `string`, igual que `ViajeResumen.origen`. `destinos`: lista de `DestinoCliente`, esquema nuevo y reducido (`nombre`, `numero_envio`, `fecha_cita`), en el orden de las paradas. Sin `arribo` (captura del operador de que la escolta llegó a la parada; DEC-172 #1 y #3 sacan del portal el «llegó a destino»). `fecha_cita` sí la ve el cliente (DEC-187 #1). `Destino` y `Solicitud.destinos` no cambian. `fecha_hora_servicio`: `date-time` UTC, `nullable`, como en `Solicitud` y `ViajeInterno`. Se actualiza la descripción de `seguirViaje`.
+- `ViajeSeguimiento` también es la respuesta de `transicionarViajeCliente`: el `bff` llena `origen`, `destinos` y `fecha_hora_servicio` ahí igual que en `seguirViaje`, para refrescar sin un segundo GET. Se dice en la descripción de la operación.
+- `VERSION` y `packages/api-client-ts/package.json` (y su lock) a `v0.1.0-tracer.59`. Regenerados Go y TS con `make generate`.
+
+**Reglas del contrato:**
+- Son datos del propio viaje del cliente, no la posición de la escolta (DEC-172 no cambia).
+- `fecha_hora_servicio`: `null` y ausente significan «sin fecha de servicio». Los tres campos pueden venir ausentes mientras `pf-svc-bff` no los llene.
+- Go: `FechaHoraServicio` es `*time.Time` sin `omitempty` (no hay patrón `x-go-type-skip-optional-pointer` en el repo), así que ausente y `null` se serializan igual (`null`). El consumidor no debe sobrescribir una fecha conocida con `null` si la respuesta no es una lectura completa; queda escrito en la descripción del campo.
+- Textos de la audiencia Cliente y la posición (DEC-172 #5), solo descripciones, sin cambio de esquemas, `required`, tipos ni operaciones: `procesamiento.yaml` (cabecera, `listarPosicionesViaje` y `PosicionUnidad.direccion`) dice que la lectura es solo audiencia Interna y responde `403` a Cliente (`pf-svc-procesamiento` PR #76). `bff.yaml` (`seguirViaje`, `posicion`, `posiciones`, `PosicionCliente`, `PosicionEscoltaCliente`) dice que el `bff` no llena `posicion` ni `posiciones` para el cliente en `seguirViaje` ni en `transicionarViajeCliente`; los campos siguen en el esquema como opcionales y obsoletos y se retiran en una ola posterior. El diff de los generados cambia solo comentarios.
+- Fuera de esta ola: `tracto` (DEC-167 #9, «después»), los indicadores de incidencia y emergencia (pendiente de DEC-167: viajes o casos) y `ViajeResumen`.
+
+**Tarjeta:** https://trello.com/c/1QAt1sqi
+
+**Condición de entrega:** ola que documenta comportamiento del `bff` (`seguirViaje` y `transicionarViajeCliente`); no se promueve a `-m` antes de que el PR de `pf-svc-bff` que llena los campos (aún sin número) esté fusionado en `-d` (git-workflow §2.2).
+
+**Insumo para la ola de `ViajeResumen` (DEC-187):** compartir `DestinoCliente` (con `fecha_cita`, sin `arribo`); el tracto lo resuelve `operacion` (precedencia de DEC-167 #6 y orden en servidor de DEC-167 #12), no el `bff`.
+
+**Compatibilidad:** aditiva. `breaking-openapi` pasa. Orden de despliegue: contrato, `bff`, `core`, frontend.
+
+**Aviso al subir el pin del cliente Go (git-workflow §8):** sin renombres de constantes; no hay enums nuevos.
+
+**Tags:** DOS al publicarse (git-workflow §9): `v0.1.0-tracer.59` y `packages/api-client-go/v0.1.0-tracer.59`, sobre el mismo commit de `-m`. No se crean en este PR.
+
 ## 2026-12-21 [docs] — README al día con el estado de `-d`
 
 **Resumen:** El README seguía describiendo el corte `tracer.2`. Se alinea con `VERSION` (`tracer.56`), con los doce paquetes Go y con el tooling real.

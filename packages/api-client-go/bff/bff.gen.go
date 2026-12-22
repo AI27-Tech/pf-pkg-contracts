@@ -722,6 +722,16 @@ type Destino struct {
 	NumeroEnvio *string `json:"numero_envio,omitempty"`
 }
 
+// DestinoCliente Destino del viaje tal como lo ve el cliente (`ViajeSeguimiento.destinos`). Es una forma reducida de `Destino`: `nombre`, `numero_envio` y `fecha_cita`. Sin `arribo`: es la captura del operador de que la escolta llegó a la parada, un «llegó a destino» por tramo que DEC-172 #1 y #3 sacan del portal. `fecha_cita` sí la ve el cliente (DEC-187 #1).
+type DestinoCliente struct {
+	// FechaCita Fecha y hora de la cita en la parada, la que se capturó para el viaje (DEC-187 #1). Opcional; mismo formato que `MarcaTiempo`. null si no aplica.
+	FechaCita *time.Time `json:"fecha_cita"`
+
+	// Nombre Destino en texto libre (DEC-010
+	Nombre      string  `json:"nombre"`
+	NumeroEnvio *string `json:"numero_envio,omitempty"`
+}
+
 // DestinoViajeEmergencia Destino del viaje en el detalle de Reacción. Subconjunto de `Destino` de `operacion`.
 type DestinoViajeEmergencia struct {
 	// Arribo Si la unidad arribó a este destino (DEC-012). Espejo de `Destino.arribo` de `operacion`.
@@ -1544,7 +1554,7 @@ type PagoEntrada struct {
 	Referencia *string `json:"referencia"`
 }
 
-// PosicionCliente Última posición GPS de la unidad asignada al viaje, tal como la expone `bff` al cliente (DEC-159). Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo de Motive, que son internos de `procesamiento`. No recalcula el ETA (DEC-159 #12).
+// PosicionCliente OBSOLETO para el cliente (DEC-172 #5): el `bff` ya no la llena. Forma histórica de la última posición GPS de la unidad asignada al viaje (DEC-159). Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo de Motive, que son internos de `procesamiento`. No recalcula el ETA (DEC-159 #12).
 type PosicionCliente struct {
 	// Frescura `en_vivo` si la posición está dentro del umbral de frescura configurado; `stale` si lo excede (DEC-159 #11). La última posición `stale` se muestra etiquetada; no se oculta ni se presenta como en vivo (DEC-159 #12).
 	Frescura PosicionClienteFrescura `json:"frescura"`
@@ -1580,7 +1590,7 @@ type PosicionClienteFrescura string
 // PosicionClienteObjeto Objeto rastreado; en este incremento siempre `unidad`.
 type PosicionClienteObjeto string
 
-// PosicionEscoltaCliente Última posición de una unidad de la escolta tal como la ve el cliente (DEC-159 #16.12). El cliente la rotula «Escolta {orden}». No trae `unidad_id`, `vehicle_id`, `gps_id`, placas, número económico ni el payload crudo del proveedor.
+// PosicionEscoltaCliente OBSOLETO para el cliente (DEC-172 #5): el `bff` ya no la llena. Forma histórica de la última posición de una unidad de la escolta (DEC-159 #16.12). El cliente la rotula «Escolta {orden}». No trae `unidad_id`, `vehicle_id`, `gps_id`, placas, número económico ni el payload crudo del proveedor.
 type PosicionEscoltaCliente struct {
 	// Frescura Mismo enum que `PosicionCliente.frescura`. `en_vivo` si `located_at` está dentro del umbral de Catálogos; `stale` si lo excede. La posición `stale` se muestra etiquetada, no se oculta.
 	Frescura PosicionClienteFrescura `json:"frescura"`
@@ -2237,6 +2247,9 @@ type ViajeSeguimiento struct {
 	// CancelacionConPenalizacion `true` si cancelar este viaje lleva marca de penalización, o ya la lleva por haberse cancelado: el viaje nació de una solicitud pagada (DEC-148 #14). `false` si lo creó Operación (DEC-148 #27). El cliente lo usa para mostrar el aviso del 50% antes de cancelar (DEC-042) y su confirmación después. Argos solo marca; no calcula ni guarda el monto (DEC-148 #6). Ausente se lee como `false`.
 	CancelacionConPenalizacion *bool `json:"cancelacion_con_penalizacion,omitempty"`
 
+	// Destinos Destinos del viaje, en el orden de las paradas (multi-parada, DEC-013), en la forma reducida `DestinoCliente` (`nombre` y `numero_envio`), no el `Destino` completo. Dato del propio viaje del cliente, no la posición de la escolta (DEC-172 no cambia). Ausente si el `bff` aún no lo llena; DEC-167 #9.
+	Destinos *[]DestinoCliente `json:"destinos,omitempty"`
+
 	// Eta ETA estimado, no en vivo; con marca de obsolescencia (stale).
 	Eta *struct {
 		Obsoleto bool `json:"obsoleto"`
@@ -2245,6 +2258,9 @@ type ViajeSeguimiento struct {
 		Valor MarcaTiempo `json:"valor"`
 	} `json:"eta"`
 
+	// FechaHoraServicio Fecha y hora vigente del servicio, instante en UTC (RFC 3339, como `MarcaTiempo`): la que el cliente pidió o la que fijó `cotizacion` al cotizar o reprogramar. `null` y ausente significan lo mismo: el viaje no tiene fecha de servicio (p. ej. lo creó Operación sin ella). En Go el campo no lleva `omitempty`, así que un `bff` que no lo llena lo serializa como `null`: el consumidor no debe sobrescribir una fecha ya conocida con `null` si la respuesta no es una lectura completa. El front la muestra en la zona del usuario. DEC-167 #9.
+	FechaHoraServicio *time.Time `json:"fecha_hora_servicio"`
+
 	// Hito Hito de progreso presentado al cliente. `bff` colapsa el bucle multi-parada en un hito legible (mapeo estado→hito, E2-T2); no expone el enum completo de estados.
 	Hito HitoCliente `json:"hito"`
 
@@ -2252,13 +2268,14 @@ type ViajeSeguimiento struct {
 	Id          Id                 `json:"id"`
 	Incidencias []IncidenciaCurada `json:"incidencias"`
 
-	// Posicion OBSOLETO: se conserva por compatibilidad; usar `posiciones`, que cubre escoltas de varias unidades (DEC-159 #16.12).
-	//
-	// Última posición GPS conocida de la unidad asignada al viaje (DEC-159). Ausente o `null` cuando no hay posición atribuida a la unidad del viaje; una posición no atribuida nunca se expone. La frescura `stale` no la oculta: el cliente la ve etiquetada (DEC-159 #7 y #12).
+	// Origen Origen del viaje en texto libre, tal como lo capturó el cliente en la solicitud o Operación al crearlo (DEC-010 #1). Mismo valor que `ViajeResumen.origen`, `ViajeInterno.origen` y `Viaje.origen` de `operacion`. Dato del propio viaje del cliente, no la posición de la escolta (DEC-172 no cambia). Ausente si el `bff` aún no lo llena; DEC-167 #9.
+	Origen *string `json:"origen,omitempty"`
+
+	// Posicion OBSOLETO: el `bff` ya no la llena para el cliente (DEC-172 #5); llega siempre ausente o `null`. Se conserva en el esquema por compatibilidad y se retira en una ola posterior.
 	// Deprecated:
 	Posicion *PosicionCliente `json:"posicion"`
 
-	// Posiciones Última posición de cada unidad de la escolta, una por unidad, solo mientras el viaje está en curso (DEC-159 #16.12). Vacía o ausente en otro caso. El cliente las nombra «Escolta {orden}» y nunca recibe número económico, placas ni `unidad_id`. Si el viaje está *En camino* y no hay ninguna posición, el front muestra «Ubicación no disponible por el momento» sin mapa vacío. La `frescura` la calcula el `bff` comparando `located_at` contra el umbral de Catálogos (`obtenerUmbralFrescura`); la etiqueta visible «Sin actualizar · hace N min» es texto del front. Esta forma la usan `seguirViaje` y `transicionarViajeCliente`.
+	// Posiciones OBSOLETO: el `bff` ya no la llena para el cliente en `seguirViaje` ni en `transicionarViajeCliente` (DEC-172 #5); llega siempre vacía o ausente. La posición de la escolta no sale al portal. Se conserva en el esquema por compatibilidad y se retira en una ola posterior.
 	Posiciones *[]PosicionEscoltaCliente `json:"posiciones,omitempty"`
 }
 
