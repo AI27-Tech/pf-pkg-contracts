@@ -203,7 +203,7 @@ type SolicitudInvalida = Error
 
 // ListarEstadoVivoFlotaParams defines parameters for ListarEstadoVivoFlota.
 type ListarEstadoVivoFlotaParams struct {
-	// Alcance `todos`: viajes en curso de todos los clientes. `clientes`: solo los de los `cliente_id` de la consulta. Lo fija `bff` (único llamador de confianza) según el rol del usuario; nunca viene de la petición del usuario ni se verifica aquí.
+	// Alcance `todos`: viajes en curso de todos los clientes. `clientes`: solo los de los `cliente_id` de la consulta. Lo fija `bff` (único llamador de confianza) según el rol del usuario; nunca viene de la petición del usuario. `todos` solo es válido para `administrador` y `jefe_operativo`; otro rol recibe `403` antes de validar. Con `clientes`, los ids no se verifican contra el token (defensa de red: solo `bff` llama la ruta).
 	Alcance ListarEstadoVivoFlotaParamsAlcance `form:"alcance" json:"alcance"`
 
 	// ClienteId Cliente del alcance; se repite una vez por cliente. Solo con `alcance=clientes`. Lo fija `bff` a partir de «mis clientes» del token del usuario, nunca de la petición del usuario. Tope: 150 ids. La lista viaja en la URL (cada id cuesta 48 caracteres con `&cliente_id=`; en 8 KB caben unos 168), por eso el tope. Si `bff` necesita más, no los parte en varias llamadas (rompería el orden y el cursor por `viaje_id`): se agregará una variante POST de lectura si hace falta. Más de 150 ids responde `400`.
@@ -609,7 +609,7 @@ type ListarEstadoVivoFlotaResponse struct {
 	JSON200      *EstadoVivoFlota
 	JSON400      *SolicitudInvalida
 	JSON401      *NoAutorizado
-	JSON403      *Prohibido
+	JSON403      *Error
 }
 
 // Status returns HTTPResponse.Status
@@ -775,7 +775,7 @@ func ParseListarEstadoVivoFlotaResponse(rsp *http.Response) (*ListarEstadoVivoFl
 		response.JSON401 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Prohibido
+		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

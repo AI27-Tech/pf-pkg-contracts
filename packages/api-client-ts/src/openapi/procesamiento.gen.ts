@@ -69,7 +69,7 @@ export interface paths {
          * Listar las posiciones de los viajes en curso de un alcance de clientes, agrupadas por viaje.
          * @description Devuelve los viajes EN CURSO (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`, DEC-159) cuyo `cliente_id` en la proyección de este servicio cae en el alcance pedido. Cada viaje trae sus posiciones con la misma forma de `listarPosicionesViaje` (`PosicionUnidad`, una por unidad de la escolta, la más reciente por `located_at`, con la regla de posición actual de DEC-165 #4) y `canal_afectado`. Un viaje en curso sin posiciones se incluye con `posiciones` vacía: el consumidor decide qué mostrar (DEC-159 #16.17). Un viaje que no está en curso nunca aparece.
          *
-         *     Alcance. `alcance` es obligatorio y explícito, para que una lista vacía nunca se lea como «todos»: con `todos` se ignora `cliente_id` y se devuelven los viajes en curso de todos los clientes; con `clientes` se devuelven solo los de los `cliente_id` repetidos en la consulta. Con `clientes` y ningún `cliente_id`, o con ids que no tienen viajes en curso, responde `200` con `viajes` vacía (un monitorista sin clientes ve la flota vacía; no es un error). Con `todos` y `cliente_id`, `400`. Un `cliente_id` repetido cuenta una vez. Este servicio no decide el rol ni resuelve «mis clientes»: lo hace `bff`.
+         *     Alcance. `alcance` es obligatorio y explícito, para que una lista vacía nunca se lea como «todos»: con `todos` se ignora `cliente_id` y se devuelven los viajes en curso de todos los clientes; con `clientes` se devuelven solo los de los `cliente_id` repetidos en la consulta. Con `clientes` y ningún `cliente_id`, o con ids que no tienen viajes en curso, responde `200` con `viajes` vacía (un monitorista sin clientes ve la flota vacía; no es un error). Con `todos` y `cliente_id`, `400`. Un `cliente_id` repetido cuenta una vez. Este servicio no resuelve «mis clientes». Sí decide el rol para `alcance=todos`: solo `administrador` y `jefe_operativo`; cualquier otro rol recibe `403`, antes de validar la consulta. Con `alcance=clientes` no puede comprobar que los `cliente_id` sean los del token: no los verifica, lo garantiza `bff` (defensa de red, ver más abajo).
          *
          *     Orden y paginación. Orden estable por `viaje_id` ascendente; cursor opaco (`cursor_siguiente`, mismo formato que `Cursor`; su forma interna no es contrato y no se debe poder leer como un `viaje_id`). Codifica el último viaje devuelto, no el siguiente, y no está atado al `alcance`. Hasta 200 viajes por página, sin parámetro de tamaño. La página que termina exactamente en el último viaje lleva `cursor_siguiente: null` y nunca hay una página vacía de relleno. Un cursor que no es uno emitido por este servicio responde `400`. Un viaje que deja de estar en curso entre páginas simplemente no aparece; uno que entra en curso con un `viaje_id` menor que el cursor aparece hasta la siguiente lectura. Cada página es su propio corte: no hay instantánea consistente entre páginas.
          *
@@ -77,7 +77,7 @@ export interface paths {
          *
          *     Canal (DEC-170). `canal` va UNA vez, no por viaje: el canal de entrada de GPS es el mismo para todos. Cada viaje dice con `canal_afectado` si el aviso le aplica (viaje en curso con al menos una unidad con GPS enlazado, DEC-170 #15). Si algún viaje de la página es afectado, `canal` viene con `normal` o `caido`, salvo que aún no haya habido ciclo de sondeo: entonces se omite (DEC-170 #17c; es el `204` de `obtenerCanalViaje`). Ausente con viajes afectados significa «sin información» y NO «sin problema de canal»: el consumidor no la lee como «normal». Sin viajes afectados también se omite.
          *
-         *     Solo audiencia Interna: cualquier otra, incluida Cliente, recibe `403` (P10; DEC-172 #5). Servicio a servicio: `bff` es el ÚNICO llamador de confianza. Esta operación acepta `alcance` y `cliente_id` tal cual, sin verificarlos contra ningún token de usuario: los fija `bff` a partir de «mis clientes» del token del usuario y NUNCA de la petición del usuario. La ruta no se publica por el gateway público y un token de usuario final no es llamador válido (un token interno de cualquier rol, incluido `reaccion`, pasaría la comprobación de audiencia si llegara aquí). Una sola llamada con `alcance=todos` devuelve toda la flota con `direccion`. La respuesta no trae `vehicle_id`, `gps_id`, payload crudo, número económico ni placas. `direccion` (DEC-165 #5) viaja solo a esta audiencia y NUNCA se escribe en logs, igual que en `listarPosicionesViaje`.
+         *     Solo audiencia Interna: cualquier otra, incluida Cliente, recibe `403` (P10; DEC-172 #5). Además exige facultad de lectura de posiciones: un rol sin ella recibe `403`. Servicio a servicio: `bff` es el ÚNICO llamador de confianza. Con `alcance=clientes` esta operación acepta `cliente_id` tal cual: un id que el token no posee no puede validarse aquí. La defensa es de red: la ruta solo la llama `bff` y no se publica por el gateway público. `bff` fija los ids a partir de «mis clientes» del token del usuario y NUNCA de la petición del usuario. Un token de usuario final no es llamador válido. Una sola llamada con `alcance=todos` devuelve toda la flota con `direccion`. La respuesta no trae `vehicle_id`, `gps_id`, payload crudo, número económico ni placas. `direccion` (DEC-165 #5) viaja solo a esta audiencia y NUNCA se escribe en logs, igual que en `listarPosicionesViaje`.
          */
         get: operations["listarEstadoVivoFlota"];
         put?: never;
@@ -342,7 +342,7 @@ export interface operations {
     listarEstadoVivoFlota: {
         parameters: {
             query: {
-                /** @description `todos`: viajes en curso de todos los clientes. `clientes`: solo los de los `cliente_id` de la consulta. Lo fija `bff` (único llamador de confianza) según el rol del usuario; nunca viene de la petición del usuario ni se verifica aquí. */
+                /** @description `todos`: viajes en curso de todos los clientes. `clientes`: solo los de los `cliente_id` de la consulta. Lo fija `bff` (único llamador de confianza) según el rol del usuario; nunca viene de la petición del usuario. `todos` solo es válido para `administrador` y `jefe_operativo`; otro rol recibe `403` antes de validar. Con `clientes`, los ids no se verifican contra el token (defensa de red: solo `bff` llama la ruta). */
                 alcance: "todos" | "clientes";
                 /** @description Cliente del alcance; se repite una vez por cliente. Solo con `alcance=clientes`. Lo fija `bff` a partir de «mis clientes» del token del usuario, nunca de la petición del usuario. Tope: 150 ids. La lista viaja en la URL (cada id cuesta 48 caracteres con `&cliente_id=`; en 8 KB caben unos 168), por eso el tope. Si `bff` necesita más, no los parte en varias llamadas (rompería el orden y el cursor por `viaje_id`): se agregará una variante POST de lectura si hace falta. Más de 150 ids responde `400`. */
                 cliente_id?: components["schemas"]["Id"][];
@@ -365,7 +365,15 @@ export interface operations {
             };
             400: components["responses"]["SolicitudInvalida"];
             401: components["responses"]["NoAutorizado"];
-            403: components["responses"]["Prohibido"];
+            /** @description Audiencia distinta de Interna, rol sin facultad de lectura de posiciones, o `alcance=todos` con un rol que no es `administrador` ni `jefe_operativo` (se responde antes de validar la consulta). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     listarVehiculosMotiveSinEnlazar: {

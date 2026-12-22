@@ -182,8 +182,12 @@ paths:
         `clientes` y ningún `cliente_id`, o con ids que no tienen viajes en
         curso, responde `200` con `viajes` vacía (un monitorista sin clientes ve
         la flota vacía; no es un error). Con `todos` y `cliente_id`, `400`. Un
-        `cliente_id` repetido cuenta una vez. Este servicio no decide el rol ni
-        resuelve «mis clientes»: lo hace `bff`.
+        `cliente_id` repetido cuenta una vez. Este servicio no resuelve «mis
+        clientes». Sí decide el rol para `alcance=todos`: solo `administrador` y
+        `jefe_operativo`; cualquier otro rol recibe `403`, antes de validar la
+        consulta. Con `alcance=clientes` no puede comprobar que los `cliente_id`
+        sean los del token: no los verifica, lo garantiza `bff` (defensa de red,
+        ver más abajo).
 
 
         Orden y paginación. Orden estable por `viaje_id` ascendente; cursor
@@ -217,13 +221,14 @@ paths:
 
 
         Solo audiencia Interna: cualquier otra, incluida Cliente, recibe `403`
-        (P10; DEC-172 #5). Servicio a servicio: `bff` es el ÚNICO llamador de
-        confianza. Esta operación acepta `alcance` y `cliente_id` tal cual, sin
-        verificarlos contra ningún token de usuario: los fija `bff` a partir de
-        «mis clientes» del token del usuario y NUNCA de la petición del usuario.
-        La ruta no se publica por el gateway público y un token de usuario final
-        no es llamador válido (un token interno de cualquier rol, incluido
-        `reaccion`, pasaría la comprobación de audiencia si llegara aquí). Una
+        (P10; DEC-172 #5). Además exige facultad de lectura de posiciones: un rol
+        sin ella recibe `403`. Servicio a servicio: `bff` es el ÚNICO llamador de
+        confianza. Con `alcance=clientes` esta operación acepta `cliente_id` tal
+        cual: un id que el token no posee no puede validarse aquí. La defensa es
+        de red: la ruta solo la llama `bff` y no se publica por el gateway
+        público. `bff` fija los ids a partir de «mis clientes» del token del
+        usuario y NUNCA de la petición del usuario. Un token de usuario final no
+        es llamador válido. Una
         sola llamada con `alcance=todos` devuelve toda la flota con `direccion`.
         La respuesta no trae `vehicle_id`, `gps_id`, payload crudo, número
         económico ni placas. `direccion` (DEC-165 #5) viaja solo a esta
@@ -236,7 +241,9 @@ paths:
           `todos`: viajes en curso de todos los clientes. `clientes`: solo los
           de los `cliente_id` de la consulta. Lo fija `bff` (único llamador de
           confianza) según el rol del usuario; nunca viene de la petición del
-          usuario ni se verifica aquí.
+          usuario. `todos` solo es válido para `administrador` y `jefe_operativo`;
+          otro rol recibe `403` antes de validar. Con `clientes`, los ids no se
+          verifican contra el token (defensa de red: solo `bff` llama la ruta).
         schema:
           type: string
           enum: [todos, clientes]
@@ -310,7 +317,14 @@ paths:
                     cursor_siguiente: null
         "400": {$ref: "_comunes.yaml#/components/responses/SolicitudInvalida"}
         "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
-        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
+        "403":
+          description: >-
+            Audiencia distinta de Interna, rol sin facultad de lectura de
+            posiciones, o `alcance=todos` con un rol que no es `administrador`
+            ni `jefe_operativo` (se responde antes de validar la consulta).
+          content:
+            application/json:
+              schema: {$ref: "_comunes.yaml#/components/schemas/Error"}
 
   # E2-T12, DEC-163 #15. La lista sale de lo que `tracking` ya recibió, no de una
   # consulta a la API de Motive: un vehículo que Motive no lista no aparece. Se
