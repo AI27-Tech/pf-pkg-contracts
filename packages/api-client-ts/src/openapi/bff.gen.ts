@@ -186,6 +186,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/flota/estado-vivo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar las posiciones de los viajes en curso del alcance del usuario, agrupadas por viaje (audiencia interna).
+         * @description Reenvía a `procesamiento.listarEstadoVivoFlota`. Devuelve los viajes en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`) del alcance del llamante, cada uno con sus posiciones en la forma de `listarPosicionesViaje` (`PosicionUnidad`, con `movimiento`) y `canal_afectado`. Un viaje en curso sin posiciones viene con `posiciones` vacía.
+         *
+         *     Audiencia y rol. Solo audiencia Interno: el Cliente recibe `403`. `jefe_operativo` y `administrador` leen todos los clientes; `monitorista`, `supervisor` y `coordinador`, solo los de sus clientes efectivos («mis clientes» y, por la jerarquía, los de sus subordinados, DEC-149 #18); `reaccion`, `ejecutivo` y `cotizacion` reciben `403`. Es el mismo alcance que `listarPosicionesViaje`, pero aquí no hay `404`: lo que está fuera de alcance no aparece. Un usuario sin clientes recibe `200` con `viajes` vacía; nunca se interpreta como «todos».
+         *
+         *     Alcance, una vez por petición. `bff` evalúa audiencia y rol antes de llamar a nada, obtiene la lista de clientes del usuario (o `todos` para `jefe_operativo` y `administrador`) y la pasa a `procesamiento` (`alcance` y `cliente_id`), que filtra por el `cliente_id` de su proyección. `bff` es el ÚNICO llamador de confianza de esa ruta interna: `alcance` y `cliente_id` los fija `bff` a partir de «mis clientes» del token y NUNCA de la petición del usuario (esta operación pública ni siquiera los declara, y `bff` descarta cualquiera que llegue); la ruta de `procesamiento` no se publica por el gateway público. Tope de 150 clientes por lectura: `bff` NO parte el alcance en varias llamadas (rompería el orden y el cursor por `viaje_id`). Por encima del tope rechaza la lectura con `409` y `codigo` `alcance_excede_limite`, sin llamar a `procesamiento` y sin ids en logs. No consulta el alcance viaje por viaje ni llama a `obtenerCanalViaje` por viaje.
+         *     Corte. `generado_en` es el corte de la página, el que reporta `procesamiento`; con un usuario sin clientes `bff` responde sin llamar a `procesamiento` y pone él `generado_en`. Cada página es su propio corte.
+         *
+         *     Canal (DEC-170). `canal` va UNA vez en la respuesta, no por viaje. Cada viaje dice con `canal_afectado` si el aviso le aplica. Si algún viaje de la página es afectado, `canal` viene (`normal` o `caido`) salvo que aún no haya habido ciclo de sondeo: entonces se omite. Ausente con viajes afectados significa «sin información» y NO «sin problema de canal»: el panel muestra «sin información» y nunca «normal». El consumidor muestra el aviso solo en los viajes con `canal_afectado` y trata un `estado` que no conoce como «sin aviso». No aparece en ninguna superficie del cliente.
+         *
+         *     `movimiento`. `bff` lo calcula por unidad con el umbral de frescura de Catálogos, que lee UNA vez por petición. Sin umbral disponible se omite `movimiento`, igual que en `listarPosicionesViaje`; no es un error.
+         *
+         *     Paginación. Cursor opaco por `viaje_id` (`cursor_siguiente`), orden ascendente por `viaje_id`, hasta 200 viajes por página. El cursor no revela un `viaje_id` y no está atado al alcance. La página que termina exactamente en el último viaje lleva `cursor_siguiente: null`; no hay página vacía de relleno. Un cursor inválido responde `400`.
+         *
+         *     Datos que no salen. Sin `vehicle_id`, `gps_id`, payload crudo, número económico ni placas: el panel sigue tomando la escolta del catálogo. `direccion` (DEC-165 #5) solo la ve esta audiencia y NUNCA se escribe en logs. No resalta viajes con incidencia o emergencia abierta: eso queda fuera de esta lectura.
+         *
+         *     Falla de `procesamiento`. Sin la lectura de flota no hay nada que mostrar: si `procesamiento` no responde, devuelve un error o vence el tiempo de espera, responde `503`, con métrica, y no reutiliza un corte anterior. Es distinto de `canal`: si lo único que falta es el canal no hay llamada aparte (viene en la misma respuesta), así que no hay degradación parcial.
+         */
+        get: operations["listarEstadoVivoFlota"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/viajes/{id}/ficha": {
         parameters: {
             query?: never;
@@ -2376,6 +2411,26 @@ export interface components {
             /** @description Estado del canal de entrada de GPS (DEC-170 #12 a #15). Opcional y aditivo: un viaje afectado (en curso y con al menos una unidad con GPS enlazado) siempre lo trae; ausente significa solo «sin información». Solo lo reciben los roles que ya leen posiciones; no aparece en ninguna superficie del cliente. */
             canal?: components["schemas"]["CanalSenal"];
         };
+        EstadoVivoFlota: {
+            /** @description Corte de esta página, tal como lo reporta `procesamiento`. */
+            generado_en: components["schemas"]["MarcaTiempo"];
+            /** @description Estado del canal de entrada de GPS, una sola vez (DEC-170). Se omite si ningún viaje tiene `canal_afectado` y también si hay viajes afectados pero aún no hubo ciclo de sondeo. Ausente con viajes afectados significa «sin información», no «normal»: el panel debe mostrar «sin información». Solo roles internos con alcance de flota. */
+            canal?: components["schemas"]["CanalSenal"];
+            /** @description Viajes en curso del alcance, orden ascendente por `viaje_id`; hasta 200 por página. */
+            viajes: components["schemas"]["ViajeEstadoVivo"][];
+            /** @description Cursor opaco de la siguiente página, mismo formato que `Cursor`; null si no hay más viajes después de esta página (incluida la que termina exactamente en el último viaje). */
+            cursor_siguiente: string | null;
+        };
+        ViajeEstadoVivo: {
+            viaje_id: components["schemas"]["Id"];
+            cliente_id: components["schemas"]["Id"];
+            /** @description Token de estado canónico (`EstadoViaje`, ADR 19). Siempre uno en curso: `EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`. Sin enum a propósito: uno nuevo prefijaría constantes ya publicadas (git-workflow §8); el frontend usa los estados generados. */
+            estado: string;
+            /** @description `true` si el aviso de `canal` aplica a este viaje (en curso con al menos una unidad con GPS enlazado, DEC-170 #15). */
+            canal_afectado: boolean;
+            /** @description Una posición por unidad de la escolta; vacía si ninguna tiene posición. */
+            posiciones: components["schemas"]["PosicionUnidad"][];
+        };
         /** @description Última posición de una unidad. Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo del proveedor. */
         PosicionUnidad: {
             unidad_id: components["schemas"]["Id"];
@@ -3914,6 +3969,49 @@ export interface operations {
             401: components["responses"]["NoAutorizado"];
             403: components["responses"]["Prohibido"];
             404: components["responses"]["NoEncontrado"];
+        };
+    };
+    listarEstadoVivoFlota: {
+        parameters: {
+            query?: {
+                cursor?: components["schemas"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de viajes en curso con sus posiciones (posiblemente vacía). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoVivoFlota"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
+            /** @description `codigo` de máquina `alcance_excede_limite`. El alcance efectivo del usuario supera 150 clientes. Es una condición permanente del usuario, no una caída: el panel NO debe reintentar ni sondear de nuevo con el mismo usuario; muestra el aviso y no hay lectura parcial. `bff` lo cuenta con una métrica propia, distinta de la de caída de `procesamiento` (503), y la trata como alerta de configuración de alcance. Se resuelve reduciendo los clientes del usuario o con una variante POST de lectura en una ola posterior. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `procesamiento` no respondió, devolvió error o venció el tiempo de espera. Fallo total de la lectura, sin lectura parcial. Es transitorio: el panel puede reintentar en su siguiente sondeo. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     obtenerFicha: {

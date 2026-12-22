@@ -58,6 +58,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/flota/estado-vivo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar las posiciones de los viajes en curso de un alcance de clientes, agrupadas por viaje.
+         * @description Devuelve los viajes EN CURSO (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`, DEC-159) cuyo `cliente_id` en la proyección de este servicio cae en el alcance pedido. Cada viaje trae sus posiciones con la misma forma de `listarPosicionesViaje` (`PosicionUnidad`, una por unidad de la escolta, la más reciente por `located_at`, con la regla de posición actual de DEC-165 #4) y `canal_afectado`. Un viaje en curso sin posiciones se incluye con `posiciones` vacía: el consumidor decide qué mostrar (DEC-159 #16.17). Un viaje que no está en curso nunca aparece.
+         *
+         *     Alcance. `alcance` es obligatorio y explícito, para que una lista vacía nunca se lea como «todos»: con `todos` se ignora `cliente_id` y se devuelven los viajes en curso de todos los clientes; con `clientes` se devuelven solo los de los `cliente_id` repetidos en la consulta. Con `clientes` y ningún `cliente_id`, o con ids que no tienen viajes en curso, responde `200` con `viajes` vacía (un monitorista sin clientes ve la flota vacía; no es un error). Con `todos` y `cliente_id`, `400`. Un `cliente_id` repetido cuenta una vez. Este servicio no decide el rol ni resuelve «mis clientes»: lo hace `bff`.
+         *
+         *     Orden y paginación. Orden estable por `viaje_id` ascendente; cursor opaco (`cursor_siguiente`, mismo formato que `Cursor`; su forma interna no es contrato y no se debe poder leer como un `viaje_id`). Codifica el último viaje devuelto, no el siguiente, y no está atado al `alcance`. Hasta 200 viajes por página, sin parámetro de tamaño. La página que termina exactamente en el último viaje lleva `cursor_siguiente: null` y nunca hay una página vacía de relleno. Un cursor que no es uno emitido por este servicio responde `400`. Un viaje que deja de estar en curso entre páginas simplemente no aparece; uno que entra en curso con un `viaje_id` menor que el cursor aparece hasta la siguiente lectura. Cada página es su propio corte: no hay instantánea consistente entre páginas.
+         *
+         *     Corte. `generado_en` es el instante en que se leyó esa página. Ninguna posición de la página es posterior a `generado_en`; las posiciones salen de la caché por viaje (DEC-176 #1), así que pueden ser anteriores.
+         *
+         *     Canal (DEC-170). `canal` va UNA vez, no por viaje: el canal de entrada de GPS es el mismo para todos. Cada viaje dice con `canal_afectado` si el aviso le aplica (viaje en curso con al menos una unidad con GPS enlazado, DEC-170 #15). Si algún viaje de la página es afectado, `canal` viene con `normal` o `caido`, salvo que aún no haya habido ciclo de sondeo: entonces se omite (DEC-170 #17c; es el `204` de `obtenerCanalViaje`). Ausente con viajes afectados significa «sin información» y NO «sin problema de canal»: el consumidor no la lee como «normal». Sin viajes afectados también se omite.
+         *
+         *     Solo audiencia Interna: cualquier otra, incluida Cliente, recibe `403` (P10; DEC-172 #5). Servicio a servicio: `bff` es el ÚNICO llamador de confianza. Esta operación acepta `alcance` y `cliente_id` tal cual, sin verificarlos contra ningún token de usuario: los fija `bff` a partir de «mis clientes» del token del usuario y NUNCA de la petición del usuario. La ruta no se publica por el gateway público y un token de usuario final no es llamador válido (un token interno de cualquier rol, incluido `reaccion`, pasaría la comprobación de audiencia si llegara aquí). Una sola llamada con `alcance=todos` devuelve toda la flota con `direccion`. La respuesta no trae `vehicle_id`, `gps_id`, payload crudo, número económico ni placas. `direccion` (DEC-165 #5) viaja solo a esta audiencia y NUNCA se escribe en logs, igual que en `listarPosicionesViaje`.
+         */
+        get: operations["listarEstadoVivoFlota"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vehiculos-motive/sin-enlazar": {
         parameters: {
             query?: never;
@@ -150,6 +180,27 @@ export interface components {
             estado_vehiculo?: string;
             /** @description Dirección legible que manda el proveedor con la posición (DEC-165 #5). Opcional y nullable, como `rumbo` y `velocidad`: `null` u omitida si el proveedor no la mandó. Regla del contrato: con audiencia Cliente es SIEMPRE `null`; solo la audiencia Interna con los mismos roles que esta lectura recibe su valor. Es dato sensible, más que las coordenadas: puede coincidir con un domicilio o con la instalación de otro cliente. No debe escribirse en logs. `bff` nunca la reenvía al cliente. `movimiento` no se calcula aquí: lo calcula `bff` con `estado_vehiculo`, `velocidad` y el umbral de frescura. */
             direccion?: string | null;
+        };
+        EstadoVivoFlota: {
+            /** @description Instante en que se leyó esta página (el corte). */
+            generado_en: components["schemas"]["MarcaTiempo"];
+            /** @description Estado del canal de entrada de GPS, una sola vez (DEC-170). Se omite si ningún viaje tiene `canal_afectado` y también si hay viajes afectados pero aún no hubo ciclo de sondeo. Ausente con viajes afectados significa «sin información», no «normal». */
+            canal?: components["schemas"]["CanalSenal"];
+            /** @description Viajes en curso del alcance, orden ascendente por `viaje_id`; hasta 200 por página. */
+            viajes: components["schemas"]["ViajeEstadoVivo"][];
+            /** @description Cursor opaco de la siguiente página, mismo formato que `Cursor`; null si no hay más viajes después de esta página (incluida la que termina exactamente en el último viaje). */
+            cursor_siguiente: string | null;
+        };
+        ViajeEstadoVivo: {
+            viaje_id: components["schemas"]["Id"];
+            /** @description Cliente del viaje, tal como lo guarda la proyección de este servicio. */
+            cliente_id: components["schemas"]["Id"];
+            /** @description Token de estado del viaje (ADR 19). Siempre uno de los de curso: `EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`. Sin enum a propósito: un enum nuevo prefijaría constantes (git-workflow §8). */
+            estado: string;
+            /** @description `true` si el aviso de `canal` aplica a este viaje (en curso con al menos una unidad con GPS enlazado, DEC-170 #15). */
+            canal_afectado: boolean;
+            /** @description Una posición por unidad de la escolta; vacía si ninguna tiene posición. */
+            posiciones: components["schemas"]["PosicionUnidad"][];
         };
         /** @description Estado del canal de entrada de GPS del proveedor, visto desde un viaje afectado (DEC-170 #12 a #15). Un viaje está afectado si está en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`, DEC-159) y tiene al menos una unidad con GPS enlazado. En un viaje afectado el objeto SIEMPRE se envía: `normal` con el canal sano, `caido` con la falla. `caido` cuando el último ciclo de lectura terminó con error o ninguna unidad en marcha reportó en N segundos (N por definir, DEC-170 #10); el panel muestra «Sin conexión con el proveedor desde HH:MM». Es un aviso aparte: no es un estado del viaje ni la condición `SIN_SENAL`, y con el canal caído no se abre ninguna `SIN_SENAL` nueva. Solo audiencia Interna: no aparece en ninguna superficie del cliente ni llega a `reaccion`, `ejecutivo` y `cotizacion`. Un consumidor que reciba un `estado` que no conoce lo trata como «sin aviso». */
         CanalSenal: {
@@ -286,6 +337,35 @@ export interface operations {
             401: components["responses"]["NoAutorizado"];
             403: components["responses"]["Prohibido"];
             404: components["responses"]["NoEncontrado"];
+        };
+    };
+    listarEstadoVivoFlota: {
+        parameters: {
+            query: {
+                /** @description `todos`: viajes en curso de todos los clientes. `clientes`: solo los de los `cliente_id` de la consulta. Lo fija `bff` (único llamador de confianza) según el rol del usuario; nunca viene de la petición del usuario ni se verifica aquí. */
+                alcance: "todos" | "clientes";
+                /** @description Cliente del alcance; se repite una vez por cliente. Solo con `alcance=clientes`. Lo fija `bff` a partir de «mis clientes» del token del usuario, nunca de la petición del usuario. Tope: 150 ids. La lista viaja en la URL (cada id cuesta 48 caracteres con `&cliente_id=`; en 8 KB caben unos 168), por eso el tope. Si `bff` necesita más, no los parte en varias llamadas (rompería el orden y el cursor por `viaje_id`): se agregará una variante POST de lectura si hace falta. Más de 150 ids responde `400`. */
+                cliente_id?: components["schemas"]["Id"][];
+                cursor?: components["schemas"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de viajes en curso con sus posiciones (posiblemente vacía). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoVivoFlota"];
+                };
+            };
+            400: components["responses"]["SolicitudInvalida"];
+            401: components["responses"]["NoAutorizado"];
+            403: components["responses"]["Prohibido"];
         };
     };
     listarVehiculosMotiveSinEnlazar: {

@@ -17,6 +17,10 @@
 # entrada de GPS de un viaje. Solo audiencia Interna; es la fuente del `bff` para `canal` en el
 # detalle del viaje y en las posiciones. `PosicionesViaje` no cambia.
 #
+# En `tracer.58` (DEC-179) se suma la lectura `listarEstadoVivoFlota`: las posiciones de los viajes en
+# curso de un conjunto de clientes, agrupadas por viaje y con el canal una sola vez. Solo audiencia
+# Interna; es la fuente del `bff` para `GET /api/v1/flota/estado-vivo`.
+#
 # FUERA: la traza histórica, la frescura calculada (DEC-159 #16.9: C muestra hora
 # y antigüedad, sin `Stale`; la antigüedad la calcula el consumidor desde
 # `located_at`), la vista de Reacción y cualquier posición del tracto (RPA).
@@ -24,7 +28,7 @@
 openapi: 3.0.3
 info:
   title: AI27 — procesamiento
-  version: 0.1.0-tracer.56
+  version: 0.1.0-tracer.58
   description: >-
     Posiciones GPS normalizadas de las unidades de AI27, proyectadas por viaje.
     Superficie interna: `bff` es el único consumidor. Las lecturas de posición
@@ -43,6 +47,8 @@ security:
 - bearerCognito: []
 
 tags:
+- name: flota
+  description: Posiciones de los viajes en curso de varios clientes, en una sola lectura (DEC-179).
 - name: canal
   description: Estado del canal de entrada de GPS del proveedor, visto desde un viaje.
 - name: posiciones
@@ -149,6 +155,162 @@ paths:
         "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
         "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
         "404": {$ref: "_comunes.yaml#/components/responses/NoEncontrado"}
+
+  # DEC-179 (lectura de flota del 2026-12-21). El `bff` resuelve el alcance del usuario UNA vez por
+  # petición y lo pasa aquí; `tracking` filtra por el `cliente_id` de su proyección de viajes. Sustituye
+  # N lecturas `listarPosicionesViaje` + N `obtenerCanalViaje` por una sola. Solo audiencia Interna.
+  /api/v1/flota/estado-vivo:
+    get:
+      operationId: listarEstadoVivoFlota
+      tags: [flota]
+      summary: Listar las posiciones de los viajes en curso de un alcance de clientes, agrupadas por viaje.
+      description: >-
+        Devuelve los viajes EN CURSO (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO`
+        o `EN_DESCARGA`, DEC-159) cuyo `cliente_id` en la proyección de este
+        servicio cae en el alcance pedido. Cada viaje trae sus posiciones con la
+        misma forma de `listarPosicionesViaje` (`PosicionUnidad`, una por unidad
+        de la escolta, la más reciente por `located_at`, con la regla de posición
+        actual de DEC-165 #4) y `canal_afectado`. Un viaje en curso sin
+        posiciones se incluye con `posiciones` vacía: el consumidor decide qué
+        mostrar (DEC-159 #16.17). Un viaje que no está en curso nunca aparece.
+
+
+        Alcance. `alcance` es obligatorio y explícito, para que una lista vacía
+        nunca se lea como «todos»: con `todos` se ignora `cliente_id` y se
+        devuelven los viajes en curso de todos los clientes; con `clientes` se
+        devuelven solo los de los `cliente_id` repetidos en la consulta. Con
+        `clientes` y ningún `cliente_id`, o con ids que no tienen viajes en
+        curso, responde `200` con `viajes` vacía (un monitorista sin clientes ve
+        la flota vacía; no es un error). Con `todos` y `cliente_id`, `400`. Un
+        `cliente_id` repetido cuenta una vez. Este servicio no decide el rol ni
+        resuelve «mis clientes»: lo hace `bff`.
+
+
+        Orden y paginación. Orden estable por `viaje_id` ascendente; cursor
+        opaco (`cursor_siguiente`, mismo formato que `Cursor`; su forma interna
+        no es contrato y no se debe poder leer como un `viaje_id`). Codifica el
+        último viaje devuelto, no el siguiente, y no está atado al `alcance`.
+        Hasta 200 viajes por página, sin parámetro de tamaño. La página que
+        termina exactamente en el último viaje lleva `cursor_siguiente: null`
+        y nunca hay una página vacía de relleno. Un cursor que no es
+        uno emitido por este servicio responde `400`. Un viaje que deja de estar
+        en curso entre páginas simplemente no aparece; uno que entra en curso con
+        un `viaje_id` menor que el cursor aparece hasta la siguiente lectura.
+        Cada página es su propio corte: no hay instantánea consistente entre
+        páginas.
+
+
+        Corte. `generado_en` es el instante en que se leyó esa página. Ninguna
+        posición de la página es posterior a `generado_en`; las posiciones salen
+        de la caché por viaje (DEC-176 #1), así que pueden ser anteriores.
+
+
+        Canal (DEC-170). `canal` va UNA vez, no por viaje: el canal de entrada de
+        GPS es el mismo para todos. Cada viaje dice con `canal_afectado` si el
+        aviso le aplica (viaje en curso con al menos una unidad con GPS
+        enlazado, DEC-170 #15). Si algún viaje de la página es afectado, `canal`
+        viene con `normal` o `caido`, salvo que aún no haya habido ciclo de
+        sondeo: entonces se omite (DEC-170 #17c; es el `204` de
+        `obtenerCanalViaje`). Ausente con viajes afectados significa «sin
+        información» y NO «sin problema de canal»: el consumidor no la lee como
+        «normal». Sin viajes afectados también se omite.
+
+
+        Solo audiencia Interna: cualquier otra, incluida Cliente, recibe `403`
+        (P10; DEC-172 #5). Servicio a servicio: `bff` es el ÚNICO llamador de
+        confianza. Esta operación acepta `alcance` y `cliente_id` tal cual, sin
+        verificarlos contra ningún token de usuario: los fija `bff` a partir de
+        «mis clientes» del token del usuario y NUNCA de la petición del usuario.
+        La ruta no se publica por el gateway público y un token de usuario final
+        no es llamador válido (un token interno de cualquier rol, incluido
+        `reaccion`, pasaría la comprobación de audiencia si llegara aquí). Una
+        sola llamada con `alcance=todos` devuelve toda la flota con `direccion`.
+        La respuesta no trae `vehicle_id`, `gps_id`, payload crudo, número
+        económico ni placas. `direccion` (DEC-165 #5) viaja solo a esta
+        audiencia y NUNCA se escribe en logs, igual que en `listarPosicionesViaje`.
+      parameters:
+      - name: alcance
+        in: query
+        required: true
+        description: >-
+          `todos`: viajes en curso de todos los clientes. `clientes`: solo los
+          de los `cliente_id` de la consulta. Lo fija `bff` (único llamador de
+          confianza) según el rol del usuario; nunca viene de la petición del
+          usuario ni se verifica aquí.
+        schema:
+          type: string
+          enum: [todos, clientes]
+          # Prefijo propio: un enum futuro con `todos` o `clientes` no debe
+          # renombrar las constantes ya publicadas (git-workflow §8).
+          x-enum-varnames:
+          - AlcanceFlotaTodos
+          - AlcanceFlotaClientes
+      - name: cliente_id
+        in: query
+        required: false
+        description: >-
+          Cliente del alcance; se repite una vez por cliente. Solo con
+          `alcance=clientes`. Lo fija `bff` a partir de «mis clientes» del token
+          del usuario, nunca de la petición del usuario. Tope: 150 ids. La lista
+          viaja en la URL (cada id cuesta 48 caracteres con `&cliente_id=`; en
+          8 KB caben unos 168), por eso el tope. Si `bff` necesita más, no los
+          parte en varias llamadas (rompería el orden y el cursor por
+          `viaje_id`): se agregará una variante POST de lectura si hace falta.
+          Más de 150 ids responde `400`.
+        style: form
+        explode: true
+        schema:
+          type: array
+          maxItems: 150
+          items: {$ref: "_comunes.yaml#/components/schemas/Id"}
+      - name: cursor
+        in: query
+        required: false
+        schema: {$ref: "_comunes.yaml#/components/schemas/Cursor"}
+      responses:
+        "200":
+          description: Página de viajes en curso con sus posiciones (posiblemente vacía).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/EstadoVivoFlota"}
+              examples:
+                canalCaido:
+                  summary: Un viaje con GPS, canal caído; segunda página disponible
+                  value:
+                    generado_en: "2026-12-21T18:30:15Z"
+                    canal: {estado: caido, desde: "2026-12-21T18:28:40Z"}
+                    viajes:
+                    - viaje_id: "7f0c6c52-1d6e-4a55-9b0a-3f1f0f6e1a01"
+                      cliente_id: "0b1d9a3e-52a4-4f0b-8f3e-6c2f7a9d4b10"
+                      estado: EN_TRANSITO
+                      canal_afectado: true
+                      posiciones:
+                      - unidad_id: "2a9e4c10-8c47-4b7e-a6d2-1e5b0c3f7d22"
+                        fuente: motive
+                        objeto: unidad
+                        lat: 19.4326
+                        lon: -99.1332
+                        located_at: "2026-12-21T18:28:30Z"
+                        received_at: "2026-12-21T18:28:33Z"
+                        rumbo: 90
+                        velocidad: 62.5
+                        estado_vehiculo: moving
+                        direccion: null
+                    cursor_siguiente: "Qk7r2uXn9sVwL0eT4yHcAg"
+                sinPosiciones:
+                  summary: Viaje en curso sin posiciones y sin viajes afectados
+                  value:
+                    generado_en: "2026-12-21T18:30:15Z"
+                    viajes:
+                    - viaje_id: "9c3b7e11-0d2a-4e68-b5c1-7a4d2e8f6b33"
+                      cliente_id: "0b1d9a3e-52a4-4f0b-8f3e-6c2f7a9d4b10"
+                      estado: EN_EMBARQUE
+                      canal_afectado: false
+                      posiciones: []
+                    cursor_siguiente: null
+        "400": {$ref: "_comunes.yaml#/components/responses/SolicitudInvalida"}
+        "401": {$ref: "_comunes.yaml#/components/responses/NoAutorizado"}
+        "403": {$ref: "_comunes.yaml#/components/responses/Prohibido"}
 
   # E2-T12, DEC-163 #15. La lista sale de lo que `tracking` ya recibió, no de una
   # consulta a la API de Motive: un vehículo que Motive no lista no aparece. Se
@@ -310,6 +472,58 @@ components:
             de otro cliente. No debe escribirse en logs. `bff` nunca la
             reenvía al cliente. `movimiento` no se calcula aquí: lo calcula
             `bff` con `estado_vehiculo`, `velocidad` y el umbral de frescura.
+
+    # DEC-179. Lectura de flota. Misma forma de posición que `PosicionesViaje`; sin `movimiento`
+    # (lo calcula `bff`, igual que en `listarPosicionesViaje`).
+    EstadoVivoFlota:
+      type: object
+      additionalProperties: false
+      required: [generado_en, viajes, cursor_siguiente]
+      properties:
+        generado_en:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/MarcaTiempo"}]
+          description: Instante en que se leyó esta página (el corte).
+        canal:
+          allOf: [{$ref: "#/components/schemas/CanalSenal"}]
+          description: >-
+            Estado del canal de entrada de GPS, una sola vez (DEC-170). Se omite
+            si ningún viaje tiene `canal_afectado` y también si hay viajes
+            afectados pero aún no hubo ciclo de sondeo. Ausente con viajes
+            afectados significa «sin información», no «normal».
+        viajes:
+          type: array
+          description: Viajes en curso del alcance, orden ascendente por `viaje_id`; hasta 200 por página.
+          maxItems: 200
+          items: {$ref: "#/components/schemas/ViajeEstadoVivo"}
+        cursor_siguiente:
+          type: string
+          nullable: true
+          description: Cursor opaco de la siguiente página, mismo formato que `Cursor`; null si no hay más viajes después de esta página (incluida la que termina exactamente en el último viaje).
+
+    ViajeEstadoVivo:
+      type: object
+      additionalProperties: false
+      required: [viaje_id, cliente_id, estado, canal_afectado, posiciones]
+      properties:
+        viaje_id: {$ref: "_comunes.yaml#/components/schemas/Id"}
+        cliente_id:
+          allOf: [{$ref: "_comunes.yaml#/components/schemas/Id"}]
+          description: Cliente del viaje, tal como lo guarda la proyección de este servicio.
+        estado:
+          type: string
+          description: >-
+            Token de estado del viaje (ADR 19). Siempre uno de los de curso:
+            `EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`. Sin enum
+            a propósito: un enum nuevo prefijaría constantes (git-workflow §8).
+        canal_afectado:
+          type: boolean
+          description: >-
+            `true` si el aviso de `canal` aplica a este viaje (en curso con al
+            menos una unidad con GPS enlazado, DEC-170 #15).
+        posiciones:
+          type: array
+          description: Una posición por unidad de la escolta; vacía si ninguna tiene posición.
+          items: {$ref: "#/components/schemas/PosicionUnidad"}
 
     # E2-T15, DEC-170 #12 a #15. El canal de entrada de GPS (Motive) es el mismo
     # para todos los viajes; el campo va por viaje porque solo aplica al viaje
