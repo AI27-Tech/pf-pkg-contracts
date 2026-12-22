@@ -209,8 +209,11 @@ paths:
         GPS es el mismo para todos. Cada viaje dice con `canal_afectado` si el
         aviso le aplica (viaje en curso con al menos una unidad con GPS
         enlazado, DEC-170 #15). Si algún viaje de la página es afectado, `canal`
-        SIEMPRE está presente, con `normal` o `caido`. Sin viajes afectados puede
-        omitirse.
+        viene con `normal` o `caido`, salvo que aún no haya habido ciclo de
+        sondeo: entonces se omite (DEC-170 #17c; es el `204` de
+        `obtenerCanalViaje`). Ausente con viajes afectados significa «sin
+        información» y NO «sin problema de canal»: el consumidor no la lee como
+        «normal». Sin viajes afectados también se omite.
 
 
         Solo audiencia Interna: cualquier otra, incluida Cliente, recibe `403`
@@ -483,9 +486,10 @@ components:
         canal:
           allOf: [{$ref: "#/components/schemas/CanalSenal"}]
           description: >-
-            Estado del canal de entrada de GPS, una sola vez (DEC-170). Presente
-            siempre que algún viaje de la página tenga `canal_afectado`; puede
-            omitirse si ninguno lo tiene.
+            Estado del canal de entrada de GPS, una sola vez (DEC-170). Se omite
+            si ningún viaje tiene `canal_afectado` y también si hay viajes
+            afectados pero aún no hubo ciclo de sondeo. Ausente con viajes
+            afectados significa «sin información», no «normal».
         viajes:
           type: array
           description: Viajes en curso del alcance, orden ascendente por `viaje_id`; hasta 200 por página.
