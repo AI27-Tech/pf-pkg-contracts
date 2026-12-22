@@ -75,7 +75,7 @@ export interface paths {
          *
          *     Corte. `generado_en` es el instante en que se leyó esa página. Ninguna posición de la página es posterior a `generado_en`; las posiciones salen de la caché por viaje (DEC-176 #1), así que pueden ser anteriores.
          *
-         *     Canal (DEC-170). `canal` va UNA vez, no por viaje: el canal de entrada de GPS es el mismo para todos. Cada viaje dice con `canal_afectado` si el aviso le aplica (viaje en curso con al menos una unidad con GPS enlazado, DEC-170 #15). Si algún viaje de la página es afectado, `canal` SIEMPRE está presente, con `normal` o `caido`. Sin viajes afectados puede omitirse.
+         *     Canal (DEC-170). `canal` va UNA vez, no por viaje: el canal de entrada de GPS es el mismo para todos. Cada viaje dice con `canal_afectado` si el aviso le aplica (viaje en curso con al menos una unidad con GPS enlazado, DEC-170 #15). Si algún viaje de la página es afectado, `canal` viene con `normal` o `caido`, salvo que aún no haya habido ciclo de sondeo: entonces se omite (DEC-170 #17c; es el `204` de `obtenerCanalViaje`). Ausente con viajes afectados significa «sin información» y NO «sin problema de canal»: el consumidor no la lee como «normal». Sin viajes afectados también se omite.
          *
          *     Solo audiencia Interna: cualquier otra, incluida Cliente, recibe `403` (P10; DEC-172 #5). Servicio a servicio: `bff` es el ÚNICO llamador de confianza. Esta operación acepta `alcance` y `cliente_id` tal cual, sin verificarlos contra ningún token de usuario: los fija `bff` a partir de «mis clientes» del token del usuario y NUNCA de la petición del usuario. La ruta no se publica por el gateway público y un token de usuario final no es llamador válido (un token interno de cualquier rol, incluido `reaccion`, pasaría la comprobación de audiencia si llegara aquí). Una sola llamada con `alcance=todos` devuelve toda la flota con `direccion`. La respuesta no trae `vehicle_id`, `gps_id`, payload crudo, número económico ni placas. `direccion` (DEC-165 #5) viaja solo a esta audiencia y NUNCA se escribe en logs, igual que en `listarPosicionesViaje`.
          */
@@ -184,7 +184,7 @@ export interface components {
         EstadoVivoFlota: {
             /** @description Instante en que se leyó esta página (el corte). */
             generado_en: components["schemas"]["MarcaTiempo"];
-            /** @description Estado del canal de entrada de GPS, una sola vez (DEC-170). Presente siempre que algún viaje de la página tenga `canal_afectado`; puede omitirse si ninguno lo tiene. */
+            /** @description Estado del canal de entrada de GPS, una sola vez (DEC-170). Se omite si ningún viaje tiene `canal_afectado` y también si hay viajes afectados pero aún no hubo ciclo de sondeo. Ausente con viajes afectados significa «sin información», no «normal». */
             canal?: components["schemas"]["CanalSenal"];
             /** @description Viajes en curso del alcance, orden ascendente por `viaje_id`; hasta 200 por página. */
             viajes: components["schemas"]["ViajeEstadoVivo"][];
