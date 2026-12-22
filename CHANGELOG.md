@@ -5,22 +5,27 @@ Registro de cambios del repositorio. El formato y las reglas están definidos en
 
 ## 2026-12-22 16:30 [tracer.59] — `ViajeSeguimiento` gana `origen`, `destinos` y `fecha_hora_servicio` (DEC-167 #9, DT-42)
 
-**Para quién:** `pf-svc-bff` (llena los campos en `seguirViaje` desde lo que ya lee de `operacion`), `pf-svc-core` (pin) y `pf-web-frontend-client` (el detalle del viaje lee de `seguirViaje` y deja de recorrer `listarViajes`; tarjeta de Gonzalo).
+**Para quién:** `pf-svc-bff` (llena los campos en `seguirViaje` y en `transicionarViajeCliente` desde lo que ya lee de `operacion`), `pf-svc-core` (pin) y `pf-web-frontend-client` (el detalle del viaje lee de `seguirViaje` y deja de recorrer `listarViajes`; tarjeta de Gonzalo).
 
 **Resumen:** ola aditiva. La respuesta de `seguirViaje` (audiencia Cliente) incluye el origen, los destinos y la fecha y hora del servicio del propio viaje del cliente. Salda DT-42.
 
 **Cambios:**
-- `bff.yaml`: `ViajeSeguimiento` suma tres propiedades opcionales (los `required` no cambian). `origen`: `string`, igual que `ViajeResumen.origen`. `destinos`: lista de `Destino` (el mismo esquema que `Solicitud.destinos`: `nombre`, `numero_envio`, `fecha_cita`, `arribo`), en el orden de las paradas. `fecha_hora_servicio`: `date-time` UTC, `nullable`, como en `Solicitud` y `ViajeInterno`. Se actualiza la descripción de `seguirViaje`.
-- `ViajeSeguimiento` también es la respuesta de `transicionarViajeCliente`: ahí los campos son opcionales y el `bff` los puede omitir.
+- `bff.yaml`: `ViajeSeguimiento` suma tres propiedades opcionales (los `required` no cambian). `origen`: `string`, igual que `ViajeResumen.origen`. `destinos`: lista de `DestinoCliente`, esquema nuevo y reducido (`nombre`, `numero_envio`), en el orden de las paradas. Sin `arribo` (captura del operador de que la escolta llegó a la parada; DEC-172 #1 y #3 sacan del portal el «llegó a destino») y sin `fecha_cita` (pendiente de que Producto confirme si el cliente la ve; se agrega después de forma aditiva). `Destino` y `Solicitud.destinos` no cambian. `fecha_hora_servicio`: `date-time` UTC, `nullable`, como en `Solicitud` y `ViajeInterno`. Se actualiza la descripción de `seguirViaje`.
+- `ViajeSeguimiento` también es la respuesta de `transicionarViajeCliente`: el `bff` llena `origen`, `destinos` y `fecha_hora_servicio` ahí igual que en `seguirViaje`, para refrescar sin un segundo GET. Se dice en la descripción de la operación.
 - `VERSION` y `packages/api-client-ts/package.json` (y su lock) a `v0.1.0-tracer.59`. Regenerados Go y TS con `make generate`.
 
 **Reglas del contrato:**
 - Son datos del propio viaje del cliente, no la posición de la escolta (DEC-172 no cambia).
-- `fecha_hora_servicio` es `null` si el viaje no tiene fecha (p. ej. lo creó Operación sin ella). Los tres campos pueden venir ausentes mientras `pf-svc-bff` no los llene.
-- Go: `FechaHoraServicio` es `*time.Time` sin `omitempty` (como el resto del repo), así que ausente y `null` se serializan igual (`null`).
+- `fecha_hora_servicio`: `null` y ausente significan «sin fecha de servicio». Los tres campos pueden venir ausentes mientras `pf-svc-bff` no los llene.
+- Go: `FechaHoraServicio` es `*time.Time` sin `omitempty` (no hay patrón `x-go-type-skip-optional-pointer` en el repo), así que ausente y `null` se serializan igual (`null`). El consumidor no debe sobrescribir una fecha conocida con `null` si la respuesta no es una lectura completa; queda escrito en la descripción del campo.
+- Preexistente, sin tocar en esta ola: la descripción de `seguirViaje` y el campo `posicion` de `ViajeSeguimiento` siguen hablando de la última posición GPS que DEC-172 retira para el cliente. Se corrige en la ola que retire esa posición del esquema, no aquí.
 - Fuera de esta ola: `tracto` (DEC-167 #9, «después»), los indicadores de incidencia y emergencia (pendiente de DEC-167: viajes o casos) y `ViajeResumen`.
 
-**Condición de entrega:** ola que documenta comportamiento del `bff` (`seguirViaje`); no se promueve a `-m` antes de que `pf-svc-bff` llene los campos en `-d` (git-workflow §2.2).
+**Tarjeta:** https://trello.com/c/1QAt1sqi
+
+**Condición de entrega:** ola que documenta comportamiento del `bff` (`seguirViaje` y `transicionarViajeCliente`); no se promueve a `-m` antes de que el PR de `pf-svc-bff` que llena los campos (aún sin número) esté fusionado en `-d` (git-workflow §2.2).
+
+**Insumo para la ola de `ViajeResumen` (propuesta por confirmar):** compartir `DestinoCliente`; sin `arribo`; `fecha_cita` solo si Producto la confirma; el tracto lo resuelve `operacion` (precedencia de DEC-167 #6 y orden en servidor de DEC-167 #12), no el `bff`.
 
 **Compatibilidad:** aditiva. `breaking-openapi` pasa. Orden de despliegue: contrato, `bff`, `core`, frontend.
 

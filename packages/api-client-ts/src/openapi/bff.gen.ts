@@ -282,7 +282,7 @@ export interface paths {
         put?: never;
         /**
          * Cancelar el viaje (audiencia cliente).
-         * @description Reenvía a `operacion.transicionarViaje` con audiencia Cliente. El cliente solo puede llevar SU viaje a `CANCELADO_POR_CLIENTE` (ya no lo quiere, hasta antes de la salida: `APROBADO`, `ASIGNADO` o `APTO_PARA_SALIDA`), DEC-005/DEC-111. Ya no puede rechazar el servicio asignado: un viaje solo existe si el cliente ya aceptó y pagó la cotización (DEC-148 #14). La cancelación lleva marca de penalización si el viaje nació de una solicitud pagada, y no la lleva si lo creó Operación (DEC-148 #14, #27); la respuesta lo dice en `cancelacion_con_penalizacion`. El `motivo` (campo `causa`) es OBLIGATORIO (DEC-111, supera DEC-020 #7). El aislamiento por tenant y la máquina de estados se validan en `operacion`; el `bff` no replica el grafo. Devuelve la vista de seguimiento del cliente para refrescar sin un segundo GET; nunca el estado canónico ni las condiciones (DEC-006).
+         * @description Reenvía a `operacion.transicionarViaje` con audiencia Cliente. El cliente solo puede llevar SU viaje a `CANCELADO_POR_CLIENTE` (ya no lo quiere, hasta antes de la salida: `APROBADO`, `ASIGNADO` o `APTO_PARA_SALIDA`), DEC-005/DEC-111. Ya no puede rechazar el servicio asignado: un viaje solo existe si el cliente ya aceptó y pagó la cotización (DEC-148 #14). La cancelación lleva marca de penalización si el viaje nació de una solicitud pagada, y no la lleva si lo creó Operación (DEC-148 #14, #27); la respuesta lo dice en `cancelacion_con_penalizacion`. El `motivo` (campo `causa`) es OBLIGATORIO (DEC-111, supera DEC-020 #7). El aislamiento por tenant y la máquina de estados se validan en `operacion`; el `bff` no replica el grafo. Devuelve la vista de seguimiento del cliente para refrescar sin un segundo GET; nunca el estado canónico ni las condiciones (DEC-006). Igual que `seguirViaje`, el `bff` LLENA `origen`, `destinos` y `fecha_hora_servicio` en esta respuesta (DEC-167 #9).
          */
         post: operations["transicionarViajeCliente"];
         delete?: never;
@@ -2225,11 +2225,11 @@ export interface components {
             incidencias: components["schemas"]["IncidenciaCurada"][];
             /** @description Origen del viaje en texto libre, tal como lo capturó el cliente en la solicitud o Operación al crearlo (DEC-010 #1). Mismo valor que `ViajeResumen.origen`, `ViajeInterno.origen` y `Viaje.origen` de `operacion`. Dato del propio viaje del cliente, no la posición de la escolta (DEC-172 no cambia). Ausente si el `bff` aún no lo llena; DEC-167 #9. */
             origen?: string;
-            /** @description Destinos del viaje, en el orden de las paradas (multi-parada, DEC-013), con la misma forma `Destino` que `Solicitud.destinos`: `nombre` en texto libre, `numero_envio`, `fecha_cita` y `arribo`. Dato del propio viaje del cliente, no la posición de la escolta (DEC-172 no cambia). Ausente si el `bff` aún no lo llena; DEC-167 #9. */
-            destinos?: components["schemas"]["Destino"][];
+            /** @description Destinos del viaje, en el orden de las paradas (multi-parada, DEC-013), en la forma reducida `DestinoCliente` (`nombre` y `numero_envio`), no el `Destino` completo. Dato del propio viaje del cliente, no la posición de la escolta (DEC-172 no cambia). Ausente si el `bff` aún no lo llena; DEC-167 #9. */
+            destinos?: components["schemas"]["DestinoCliente"][];
             /**
              * Format: date-time
-             * @description Fecha y hora vigente del servicio, instante en UTC (RFC 3339, como `MarcaTiempo`): la que el cliente pidió o la que fijó `cotizacion` al cotizar o reprogramar. `null` si el viaje no tiene fecha, por ejemplo un viaje que creó Operación sin ella. Ausente si el `bff` aún no lo llena. El front la muestra en la zona del usuario. DEC-167 #9.
+             * @description Fecha y hora vigente del servicio, instante en UTC (RFC 3339, como `MarcaTiempo`): la que el cliente pidió o la que fijó `cotizacion` al cotizar o reprogramar. `null` y ausente significan lo mismo: el viaje no tiene fecha de servicio (p. ej. lo creó Operación sin ella). En Go el campo no lleva `omitempty`, así que un `bff` que no lo llena lo serializa como `null`: el consumidor no debe sobrescribir una fecha ya conocida con `null` si la respuesta no es una lectura completa. El front la muestra en la zona del usuario. DEC-167 #9.
              */
             fecha_hora_servicio?: string | null;
             /** @description `true` si cancelar este viaje lleva marca de penalización, o ya la lleva por haberse cancelado: el viaje nació de una solicitud pagada (DEC-148 #14). `false` si lo creó Operación (DEC-148 #27). El cliente lo usa para mostrar el aviso del 50% antes de cancelar (DEC-042) y su confirmación después. Argos solo marca; no calcula ni guarda el monto (DEC-148 #6). Ausente se lee como `false`. */
@@ -3489,6 +3489,12 @@ export interface components {
             fecha_cita?: string | null;
             /** @description Si la unidad arribó a este destino (DEC-012). Captura del operador, no derivado del estado. */
             arribo?: boolean;
+        };
+        /** @description Destino del viaje tal como lo ve el cliente (`ViajeSeguimiento.destinos`). Es una forma reducida de `Destino`: solo `nombre` y `numero_envio`. Sin `arribo`: es la captura del operador de que la escolta llegó a la parada, un «llegó a destino» por tramo que DEC-172 #1 y #3 sacan del portal. Sin `fecha_cita`: pendiente de que Producto confirme si el cliente la ve; si se confirma, se agrega en una ola aditiva posterior. */
+        DestinoCliente: {
+            /** @description Destino en texto libre (DEC-010 */
+            nombre: string;
+            numero_envio?: string;
         };
         /**
          * @description Estado de la solicitud. Espejo del enum canónico de `contracts/estados/solicitud.estados.yaml` (ADR 38). CI verifica la equivalencia; la fuente canónica es el archivo de estados.
