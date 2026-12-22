@@ -5,13 +5,15 @@
 # Es de servicio a servicio: la consume solo `bff`, que aplica audiencia, rol y
 # alcance antes de reenviar. Ningún frontend la llama directo.
 #
-# ALCANCE (corte C de DEC-159, `tracer.51`; en `tracer.52`, corte D, también audiencia Cliente): solo la lectura de las
-# últimas posiciones de las unidades de la escolta de un viaje.
+# ALCANCE (corte C de DEC-159, `tracer.51`): solo la lectura de las últimas posiciones de las unidades
+# de la escolta de un viaje. En `tracer.52` (corte D) se abrió también a la audiencia Cliente; DEC-172 #5
+# la cerró: hoy `listarPosicionesViaje` es solo audiencia Interna y responde `403` a Cliente.
+# Texto corregido en `tracer.59`; el comportamiento ya vive en `pf-svc-procesamiento`.
 #
 # En `tracer.53` (E2-T12, DEC-163) se suma la lectura de los vehículos de Motive
 # vistos sin enlazar. El enlace se escribe en `catalogos`, no aquí.
 #
-# En `tracer.54` (E2-T13, DEC-165) la posición suma `direccion` (opcional; solo se entrega a la audiencia Interna).
+# En `tracer.54` (E2-T13, DEC-165) la posición suma `direccion` (opcional; la lectura es solo audiencia Interna).
 #
 # En `tracer.56` (E2-T15, DEC-170) se suma la lectura `obtenerCanalViaje`: el estado del canal de
 # entrada de GPS de un viaje. Solo audiencia Interna; es la fuente del `bff` para `canal` en el
@@ -90,15 +92,12 @@ paths:
         de enlace o de vehículo de la unidad).
 
 
-        Acepta la audiencia Interna y la audiencia Cliente (DEC-159 #16.13).
-        Con audiencia Cliente solo responde si el `cliente_id` del viaje en la
-        proyección de este servicio coincide con el tenant del token; si no
-        coincide, `404`, igual que un viaje inexistente, para no revelar que
-        existe. Con cualquier otra audiencia, `403` (DT-32 punto 3). La respuesta
-        tiene la misma forma para ambas audiencias, con una excepción:
-        con audiencia Cliente `direccion` es SIEMPRE `null`; solo la audiencia
-        Interna con los roles que ya leen posiciones recibe su valor. `bff` la mapea a la forma del cliente
-        (`PosicionEscoltaCliente`) sin `unidad_id` ni datos internos.
+        Solo audiencia Interna: cualquier otra audiencia, incluida Cliente,
+        recibe `403` (DEC-172 #5; antes aceptaba Cliente, DEC-159 #16.13, y
+        DT-32 punto 3). La posición de la escolta no sale al cliente; el
+        recorte lo hace este servicio y también el `bff`, que no llama a esta
+        lectura para el cliente. La respuesta incluye `direccion` según los
+        roles que ya leen posiciones.
 
       responses:
         "200":
@@ -465,9 +464,9 @@ components:
           description: >-
             Dirección legible que manda el proveedor con la posición (DEC-165
             #5). Opcional y nullable, como `rumbo` y `velocidad`: `null` u
-            omitida si el proveedor no la mandó. Regla del contrato: con
-            audiencia Cliente es SIEMPRE `null`; solo la audiencia Interna con
-            los mismos roles que esta lectura recibe su valor. Es dato sensible, más que las
+            omitida si el proveedor no la mandó. La lectura es solo audiencia
+            Interna (DEC-172 #5), así que solo la reciben los roles que ya leen
+            posiciones. Es dato sensible, más que las
             coordenadas: puede coincidir con un domicilio o con la instalación
             de otro cliente. No debe escribirse en logs. `bff` nunca la
             reenvía al cliente. `movimiento` no se calcula aquí: lo calcula
