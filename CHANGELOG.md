@@ -16,6 +16,27 @@ Registro de cambios del repositorio. El formato y las reglas están definidos en
 **Archivos modificados:**
 - `README.md`
 - `CHANGELOG.md`
+## 2026-12-22 11:40 [tracer.57] — `ViajeInterno.cliente`: nombre del cliente en el detalle interno del viaje (DEC-184)
+
+**Para quién:** `pf-svc-bff` (llena `cliente` en `obtenerViajeInterno`), `pf-svc-core` (pin) y `pf-web-frontend-internal` (muestra el nombre en el detalle). El portal del cliente no cambia.
+
+**Resumen:** ola aditiva de un solo campo. El detalle del panel mostraba el `cliente_id` y la bandeja mostraba el nombre. `ViajeInterno` agrega `cliente` opcional con el esquema existente `ClienteViajeResumen` (el mismo de `ViajeResumen`) y conserva `cliente_id`. Decisión del Lead, opción A (DEC-184; tarjeta https://trello.com/c/DWMldTy0).
+
+**Cambios:**
+- `bff.yaml`: `ViajeInterno.cliente` (`readOnly`, opcional, `$ref` a `ClienteViajeResumen`). No cambia ningún otro esquema ni operación. `ClienteViajeResumen` queda igual: si falta `nombre`, el consumidor muestra el `id`.
+- `VERSION` y `packages/api-client-ts/package.json` (y su lock) a `v0.1.0-tracer.57` / `0.1.0-tracer.57`. Regenerados Go y TS con `make generate` (`ViajeInterno.Cliente *ClienteViajeResumen` en Go; `cliente?` en TS).
+
+**Reglas del contrato:**
+- Solo audiencia Interna. Solo `obtenerViajeInterno` lo llena. `transicionarViaje`, `fijarEta` y `completarFechaHora` lo omiten: el panel que reemplace su detalle con ellas conserva el último `cliente` conocido y no lo borra cuando falta.
+- Sin cliente en el viaje, `cliente` se omite y el detalle muestra «—».
+
+**Condición de entrega:** ola que documenta comportamiento del `bff`; no se promueve a `-m` antes de que `pf-svc-bff` llene `cliente` en `obtenerViajeInterno` (git-workflow §2.2).
+
+**Compatibilidad:** aditiva. `breaking-openapi` contra `v0.1.0-tracer.56` y `buf breaking` pasan; no hay `rompimientos/` nuevo. Un consumidor previo ignora el campo opcional.
+
+**Aviso al subir el pin del cliente Go (git-workflow §8):** sin renombres de constantes de enum; el diff de `bff.gen.go` solo agrega líneas.
+
+**Tags:** esta ola necesita DOS tags al publicarse (git-workflow §9): `v0.1.0-tracer.57` y `packages/api-client-go/v0.1.0-tracer.57`, sobre el mismo commit de `-m`. No se crean en este PR.
 
 ## 2026-12-10 12:59 [tracer.56] — aviso de canal de señal caído: campo `canal` en el detalle del viaje y en las posiciones, y lectura `obtenerCanalViaje` (E2-T15, DEC-170)
 
