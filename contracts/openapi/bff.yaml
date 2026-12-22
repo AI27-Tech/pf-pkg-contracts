@@ -489,10 +489,12 @@ paths:
 
         Canal (DEC-170). `canal` va UNA vez en la respuesta, no por viaje. Cada
         viaje dice con `canal_afectado` si el aviso le aplica. Si algún viaje de
-        la página es afectado, `canal` está presente (`normal` o `caido`);
-        ausente significa solo «sin información». El consumidor muestra el aviso
-        solo en los viajes con `canal_afectado` y trata un `estado` que no
-        conoce como «sin aviso». No aparece en ninguna superficie del cliente.
+        la página es afectado, `canal` viene (`normal` o `caido`) salvo que aún
+        no haya habido ciclo de sondeo: entonces se omite. Ausente con viajes
+        afectados significa «sin información» y NO «sin problema de canal»: el
+        panel muestra «sin información» y nunca «normal». El consumidor muestra
+        el aviso solo en los viajes con `canal_afectado` y trata un `estado` que
+        no conoce como «sin aviso». No aparece en ninguna superficie del cliente.
 
 
         `movimiento`. `bff` lo calcula por unidad con el umbral de frescura de
@@ -5019,9 +5021,11 @@ components:
         canal:
           allOf: [{$ref: "#/components/schemas/CanalSenal"}]
           description: >-
-            Estado del canal de entrada de GPS, una sola vez (DEC-170). Presente
-            si algún viaje de la página tiene `canal_afectado`; ausente significa
-            «sin información». Solo roles internos con alcance de flota.
+            Estado del canal de entrada de GPS, una sola vez (DEC-170). Se omite
+            si ningún viaje tiene `canal_afectado` y también si hay viajes
+            afectados pero aún no hubo ciclo de sondeo. Ausente con viajes
+            afectados significa «sin información», no «normal»: el panel debe
+            mostrar «sin información». Solo roles internos con alcance de flota.
         viajes:
           type: array
           description: Viajes en curso del alcance, orden ascendente por `viaje_id`; hasta 200 por página.

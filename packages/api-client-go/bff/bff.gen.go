@@ -975,7 +975,7 @@ type EstadoSolicitud string
 
 // EstadoVivoFlota defines model for EstadoVivoFlota.
 type EstadoVivoFlota struct {
-	// Canal Estado del canal de entrada de GPS, una sola vez (DEC-170). Presente si algún viaje de la página tiene `canal_afectado`; ausente significa «sin información». Solo roles internos con alcance de flota.
+	// Canal Estado del canal de entrada de GPS, una sola vez (DEC-170). Se omite si ningún viaje tiene `canal_afectado` y también si hay viajes afectados pero aún no hubo ciclo de sondeo. Ausente con viajes afectados significa «sin información», no «normal»: el panel debe mostrar «sin información». Solo roles internos con alcance de flota.
 	Canal *CanalSenal `json:"canal,omitempty"`
 
 	// CursorSiguiente Cursor opaco de la siguiente página, mismo formato que `Cursor`; null si no hay más viajes después de esta página (incluida la que termina exactamente en el último viaje).
