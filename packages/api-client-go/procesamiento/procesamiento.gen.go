@@ -76,7 +76,7 @@ type EstadoVivoFlota struct {
 	// Canal Estado del canal de entrada de GPS, una sola vez (DEC-170). Presente siempre que algún viaje de la página tenga `canal_afectado`; puede omitirse si ninguno lo tiene.
 	Canal *CanalSenal `json:"canal,omitempty"`
 
-	// CursorSiguiente Cursor por `viaje_id` de la siguiente página, mismo formato que `Cursor`; null si no hay más.
+	// CursorSiguiente Cursor opaco de la siguiente página, mismo formato que `Cursor`; null si no hay más viajes después de esta página (incluida la que termina exactamente en el último viaje).
 	CursorSiguiente *string `json:"cursor_siguiente"`
 
 	// GeneradoEn Instante en que se leyó esta página (el corte).
@@ -203,10 +203,10 @@ type SolicitudInvalida = Error
 
 // ListarEstadoVivoFlotaParams defines parameters for ListarEstadoVivoFlota.
 type ListarEstadoVivoFlotaParams struct {
-	// Alcance `todos`: viajes en curso de todos los clientes. `clientes`: solo los de los `cliente_id` de la consulta.
+	// Alcance `todos`: viajes en curso de todos los clientes. `clientes`: solo los de los `cliente_id` de la consulta. Lo fija `bff` (único llamador de confianza) según el rol del usuario; nunca viene de la petición del usuario ni se verifica aquí.
 	Alcance ListarEstadoVivoFlotaParamsAlcance `form:"alcance" json:"alcance"`
 
-	// ClienteId Cliente del alcance; se repite una vez por cliente. Solo con `alcance=clientes`. Riesgo conocido: la lista viaja en la URL, así que el consumidor debe tener presente el límite de longitud de la URL de los servidores intermedios si un usuario tiene muchos clientes.
+	// ClienteId Cliente del alcance; se repite una vez por cliente. Solo con `alcance=clientes`. Lo fija `bff` a partir de «mis clientes» del token del usuario, nunca de la petición del usuario. Tope: 150 ids. La lista viaja en la URL (cada id cuesta 48 caracteres con `&cliente_id=`; en 8 KB caben unos 168), por eso el tope. Si `bff` necesita más, no los parte en varias llamadas (rompería el orden y el cursor por `viaje_id`): se agregará una variante POST de lectura si hace falta. Más de 150 ids responde `400`.
 	ClienteId *[]Id   `form:"cliente_id,omitempty" json:"cliente_id,omitempty"`
 	Cursor    *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }

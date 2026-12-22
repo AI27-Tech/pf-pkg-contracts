@@ -17,20 +17,25 @@ Registro de cambios del repositorio. El formato y las reglas están definidos en
 **Reglas del contrato:**
 - Viajes en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO`, `EN_DESCARGA`) del alcance. Un viaje en curso sin posiciones viene con `posiciones` vacía.
 - Alcance una vez por petición. `bff` evalúa audiencia y rol antes de llamar a nada. `jefe_operativo` y `administrador`: todos (`alcance=todos`). `monitorista`, `supervisor` y `coordinador`: sus clientes efectivos (`alcance=clientes`, DEC-149 #18). `reaccion`, `ejecutivo`, `cotizacion` y Cliente: `403`. `tracking` filtra por el `cliente_id` de su proyección. Sin `404`: lo fuera de alcance no aparece. `alcance` es explícito para que una lista vacía de clientes nunca se lea como «todos»: `clientes` sin ids responde `200` con `viajes` vacía; `todos` con `cliente_id` responde `400`.
-- Cursor opaco por `viaje_id`, orden ascendente, hasta 200 viajes por página (`maxItems: 200`), sin parámetro de tamaño. Cursor inválido: `400`. Cada página es su propio corte; no hay instantánea entre páginas.
+- Cursor opaco (no legible como `viaje_id`; codifica el último viaje devuelto y no está atado al `alcance`), orden ascendente por `viaje_id`, hasta 200 viajes por página (`maxItems: 200`), sin parámetro de tamaño. La página que termina exactamente en el último viaje lleva `cursor_siguiente: null` (el servicio lee 201); no hay página vacía de relleno. Se conservó `cursor_siguiente` obligatorio y `null`, el patrón del repo, en lugar de omitir el campo. Cursor inválido: `400`.
+- Modelo de confianza: `bff` es el ÚNICO llamador de confianza de la ruta de `procesamiento`; `alcance` y `cliente_id` los fija `bff` a partir de «mis clientes» del token y nunca de la petición del usuario; la ruta no se publica por el gateway público. `cliente_id` lleva `maxItems: 150`; `bff` no parte por encima del tope (rompería orden y cursor) y rechaza con `503`, hasta que exista una variante POST de lectura. Cada página es su propio corte; no hay instantánea entre páginas.
 - `generado_en` es el corte de la página; ninguna posición es posterior. `canal` va una vez (DEC-170); cada viaje trae `canal_afectado`. Con algún viaje afectado `canal` siempre está presente; ausente significa «sin información». Un `estado` de canal desconocido se trata como «sin aviso».
 - `movimiento` lo calcula `bff` con el umbral de frescura leído una vez por petición; sin umbral se omite.
 - Sin `vehicle_id`, `gps_id`, payload crudo, económico ni placas. `direccion` solo para audiencia Interna y nunca en logs.
 - `503` en `bff` si `procesamiento` no responde, falla o vence el tiempo de espera; sin lectura parcial ni corte anterior. Si solo falta el canal no hay degradación: viene en la misma respuesta.
 - Fuera: resaltado de incidencias y emergencias (el panel lo sigue tomando de donde lo toma hoy).
 
-**Preguntas abiertas (van en el PR):** (1) el repo no tenía ningún `503` previo; el patrón existente de degradación es «`200` sin `canal`». Se usó `503` solo para la falla de la lectura completa. (2) `cliente_id` viaja en la URL; un usuario con muchos clientes puede rebasar el límite de URL de un intermediario. Si preocupa, la alternativa es un `POST` de lectura. (3) Orden de despliegue y tiempo de espera de `bff` hacia `procesamiento` quedan para los PR de servicio.
+**Pruebas que deben traer los PR de servicio:** (a) `pf-svc-procesamiento`: la ruta `/api/v1/flota/estado-vivo` no está expuesta en el gateway público. (b) `pf-svc-bff`: nunca reenvía `alcance` ni `cliente_id` de la petición del usuario (los fija a partir de «mis clientes»), y rechaza con `503` por encima de 150 clientes.
 
-**Compatibilidad:** aditiva. `breaking-openapi` contra `v0.1.0-tracer.56` pasa. Orden de despliegue: contrato, `procesamiento`, `bff`, `core`, frontend.
+**Preguntas abiertas (van en el PR, propuesta por confirmar por el Lead):** ver la descripción del PR: `503` solo si falla toda la lectura; `maxItems` 150; `posiciones` vacía con `canal_afectado` que distingue «sin GPS enlazado»; cursor sin instantánea aceptable.
+
+**Condición de entrega:** ola que documenta comportamiento de servicios; no se promueve a `-m` antes de que `pf-svc-procesamiento` y `pf-svc-bff` estén en `-d` (git-workflow §2.2). PR siguientes: `procesamiento` (lectura sobre `unidad_viaje`; confirmar si reutiliza la caché por viaje de DEC-176 #1), `bff` (alcance una vez, `movimiento`, `503`), `core` (pin) y `pf-web-frontend-internal` (`usePosicionesViajes`).
+
+**Compatibilidad:** aditiva. `breaking-openapi` contra `v0.1.0-tracer.56` (último tag) pasa. Orden de despliegue: contrato, `procesamiento`, `bff`, `core`, frontend.
 
 **Aviso al subir el pin del cliente Go (git-workflow §8):** sin renombres de constantes. El enum del query `alcance` lleva `x-enum-varnames` prefijados (`AlcanceFlotaTodos`, `AlcanceFlotaClientes`); `estado` es `string` sin enum a propósito.
 
-**Va después de `tracer.57`** (`ViajeInterno.cliente`, PR #201): rebasar sobre `-d` antes del merge. Los dos tocan `VERSION`, `package*.json` y este archivo.
+**Va después de `tracer.57`** (`ViajeInterno.cliente`, PR #201, ya en `-d`): rebasada sobre `-d`.
 
 **Tags:** DOS al publicarse (git-workflow §9): `v0.1.0-tracer.58` y `packages/api-client-go/v0.1.0-tracer.58`, sobre el mismo commit de `-m`. No se crean en este PR.
 

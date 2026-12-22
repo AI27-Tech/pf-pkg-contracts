@@ -471,12 +471,21 @@ paths:
         llamar a nada, obtiene la lista de clientes del usuario (o `todos` para
         `jefe_operativo` y `administrador`) y la pasa a `procesamiento`
         (`alcance` y `cliente_id`), que filtra por el `cliente_id` de su
-        proyección. No consulta el alcance viaje por viaje ni llama a
+        proyección. `bff` es el ÚNICO llamador de confianza de esa ruta
+        interna: `alcance` y `cliente_id` los fija `bff` a partir de «mis
+        clientes» del token y NUNCA de la petición del usuario (esta operación
+        pública ni siquiera los declara, y `bff` descarta cualquiera que llegue);
+        la ruta de `procesamiento` no se publica por el gateway público. Tope de
+        150 clientes por lectura: `bff` NO parte el alcance en varias llamadas
+        (rompería el orden y el cursor por `viaje_id`); por encima del tope
+        rechaza la lectura con `503`, con métrica y sin ids en logs, hasta que
+        exista la variante POST de lectura de `procesamiento`. No consulta el alcance viaje por viaje ni llama a
         `obtenerCanalViaje` por viaje.
 
 
         Corte. `generado_en` es el corte de la página, el que reporta
-        `procesamiento`. Cada página es su propio corte.
+        `procesamiento`; con un usuario sin clientes `bff` responde sin llamar a
+        `procesamiento` y pone él `generado_en`. Cada página es su propio corte.
 
 
         Canal (DEC-170). `canal` va UNA vez en la respuesta, no por viaje. Cada
@@ -493,8 +502,10 @@ paths:
 
 
         Paginación. Cursor opaco por `viaje_id` (`cursor_siguiente`), orden
-        ascendente por `viaje_id`, hasta 200 viajes por página. Un cursor
-        inválido responde `400`. Con 100 viajes en curso cabe una página.
+        ascendente por `viaje_id`, hasta 200 viajes por página. El cursor no
+        revela un `viaje_id` y no está atado al alcance. La página que termina
+        exactamente en el último viaje lleva `cursor_siguiente: null`; no hay
+        página vacía de relleno. Un cursor inválido responde `400`. Con 100 viajes en curso cabe una página.
 
 
         Datos que no salen. Sin `vehicle_id`, `gps_id`, payload crudo, número
@@ -544,7 +555,7 @@ paths:
                         velocidad: 62.5
                         estado_vehiculo: moving
                         movimiento: en_marcha
-                    cursor_siguiente: "7f0c6c52-1d6e-4a55-9b0a-3f1f0f6e1a01"
+                    cursor_siguiente: "Qk7r2uXn9sVwL0eT4yHcAg"
                 usuarioSinClientes:
                   summary: Usuario sin clientes en su alcance
                   value:
@@ -557,7 +568,8 @@ paths:
         "503":
           description: >-
             `procesamiento` no respondió, devolvió error o venció el tiempo de
-            espera. Sin lectura parcial.
+            espera, o el alcance efectivo del usuario supera 150 clientes. Sin
+            lectura parcial.
           content:
             application/json:
               schema: {$ref: "_comunes.yaml#/components/schemas/Error"}
@@ -5006,7 +5018,7 @@ components:
         cursor_siguiente:
           type: string
           nullable: true
-          description: Cursor de la siguiente página, mismo formato que `Cursor`; null si no hay más.
+          description: Cursor opaco de la siguiente página, mismo formato que `Cursor`; null si no hay más viajes después de esta página (incluida la que termina exactamente en el último viaje).
 
     ViajeEstadoVivo:
       type: object

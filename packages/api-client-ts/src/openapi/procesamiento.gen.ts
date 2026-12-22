@@ -71,13 +71,13 @@ export interface paths {
          *
          *     Alcance. `alcance` es obligatorio y explícito, para que una lista vacía nunca se lea como «todos»: con `todos` se ignora `cliente_id` y se devuelven los viajes en curso de todos los clientes; con `clientes` se devuelven solo los de los `cliente_id` repetidos en la consulta. Con `clientes` y ningún `cliente_id`, o con ids que no tienen viajes en curso, responde `200` con `viajes` vacía (un monitorista sin clientes ve la flota vacía; no es un error). Con `todos` y `cliente_id`, `400`. Un `cliente_id` repetido cuenta una vez. Este servicio no decide el rol ni resuelve «mis clientes»: lo hace `bff`.
          *
-         *     Orden y paginación. Orden estable por `viaje_id` ascendente; cursor opaco por `viaje_id` (`cursor_siguiente`, mismo formato que `Cursor`); hasta 200 viajes por página, sin parámetro de tamaño. Un cursor que no es uno emitido por este servicio responde `400`. Un viaje que deja de estar en curso entre páginas simplemente no aparece; uno que entra en curso con un `viaje_id` menor que el cursor aparece hasta la siguiente lectura. Cada página es su propio corte: no hay instantánea consistente entre páginas.
+         *     Orden y paginación. Orden estable por `viaje_id` ascendente; cursor opaco (`cursor_siguiente`, mismo formato que `Cursor`; su forma interna no es contrato y no se debe poder leer como un `viaje_id`). Codifica el último viaje devuelto, no el siguiente, y no está atado al `alcance`. Hasta 200 viajes por página, sin parámetro de tamaño. La página que termina exactamente en el último viaje lleva `cursor_siguiente: null` y nunca hay una página vacía de relleno: el servicio lee 201 y emite cursor solo si existe el 201. Un cursor que no es uno emitido por este servicio responde `400`. Un viaje que deja de estar en curso entre páginas simplemente no aparece; uno que entra en curso con un `viaje_id` menor que el cursor aparece hasta la siguiente lectura. Cada página es su propio corte: no hay instantánea consistente entre páginas.
          *
          *     Corte. `generado_en` es el instante en que se leyó esa página. Ninguna posición de la página es posterior a `generado_en`; las posiciones salen de la caché por viaje (DEC-176 #1), así que pueden ser anteriores.
          *
          *     Canal (DEC-170). `canal` va UNA vez, no por viaje: el canal de entrada de GPS es el mismo para todos. Cada viaje dice con `canal_afectado` si el aviso le aplica (viaje en curso con al menos una unidad con GPS enlazado, DEC-170 #15). Si algún viaje de la página es afectado, `canal` SIEMPRE está presente, con `normal` o `caido`. Sin viajes afectados puede omitirse.
          *
-         *     Solo audiencia Interna: cualquier otra, incluida Cliente, recibe `403` (P10; DEC-172 #5). Servicio a servicio: `bff` es el único consumidor. La respuesta no trae `vehicle_id`, `gps_id`, payload crudo, número económico ni placas. `direccion` (DEC-165 #5) viaja solo a esta audiencia y NUNCA se escribe en logs, igual que en `listarPosicionesViaje`.
+         *     Solo audiencia Interna: cualquier otra, incluida Cliente, recibe `403` (P10; DEC-172 #5). Servicio a servicio: `bff` es el ÚNICO llamador de confianza. Esta operación acepta `alcance` y `cliente_id` tal cual, sin verificarlos contra ningún token de usuario: los fija `bff` a partir de «mis clientes» del token del usuario y NUNCA de la petición del usuario. La ruta no se publica por el gateway público y un token de usuario final no es llamador válido (un token interno de cualquier rol, incluido `reaccion`, pasaría la comprobación de audiencia si llegara aquí). Una sola llamada con `alcance=todos` devuelve toda la flota con `direccion`. La respuesta no trae `vehicle_id`, `gps_id`, payload crudo, número económico ni placas. `direccion` (DEC-165 #5) viaja solo a esta audiencia y NUNCA se escribe en logs, igual que en `listarPosicionesViaje`.
          */
         get: operations["listarEstadoVivoFlota"];
         put?: never;
@@ -188,7 +188,7 @@ export interface components {
             canal?: components["schemas"]["CanalSenal"];
             /** @description Viajes en curso del alcance, orden ascendente por `viaje_id`; hasta 200 por página. */
             viajes: components["schemas"]["ViajeEstadoVivo"][];
-            /** @description Cursor por `viaje_id` de la siguiente página, mismo formato que `Cursor`; null si no hay más. */
+            /** @description Cursor opaco de la siguiente página, mismo formato que `Cursor`; null si no hay más viajes después de esta página (incluida la que termina exactamente en el último viaje). */
             cursor_siguiente: string | null;
         };
         ViajeEstadoVivo: {
@@ -342,9 +342,9 @@ export interface operations {
     listarEstadoVivoFlota: {
         parameters: {
             query: {
-                /** @description `todos`: viajes en curso de todos los clientes. `clientes`: solo los de los `cliente_id` de la consulta. */
+                /** @description `todos`: viajes en curso de todos los clientes. `clientes`: solo los de los `cliente_id` de la consulta. Lo fija `bff` (único llamador de confianza) según el rol del usuario; nunca viene de la petición del usuario ni se verifica aquí. */
                 alcance: "todos" | "clientes";
-                /** @description Cliente del alcance; se repite una vez por cliente. Solo con `alcance=clientes`. Riesgo conocido: la lista viaja en la URL, así que el consumidor debe tener presente el límite de longitud de la URL de los servidores intermedios si un usuario tiene muchos clientes. */
+                /** @description Cliente del alcance; se repite una vez por cliente. Solo con `alcance=clientes`. Lo fija `bff` a partir de «mis clientes» del token del usuario, nunca de la petición del usuario. Tope: 150 ids. La lista viaja en la URL (cada id cuesta 48 caracteres con `&cliente_id=`; en 8 KB caben unos 168), por eso el tope. Si `bff` necesita más, no los parte en varias llamadas (rompería el orden y el cursor por `viaje_id`): se agregará una variante POST de lectura si hace falta. Más de 150 ids responde `400`. */
                 cliente_id?: components["schemas"]["Id"][];
                 cursor?: components["schemas"]["Cursor"];
             };
