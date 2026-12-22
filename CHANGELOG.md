@@ -3,19 +3,6 @@
 Registro de cambios del repositorio. El formato y las reglas están definidos en
 `.kiro/steering/changelog.md`. Entradas en español, las más recientes primero.
 
-## 2026-12-21 [docs] — README al día con el estado de `-d`
-
-**Resumen:** El README seguía describiendo el corte `tracer.2`. Se alinea con `VERSION` (`tracer.56`), con los doce paquetes Go y con el tooling real.
-
-**Cambios:**
-- Sustituye «qué congela `tracer.2`» por «qué cubre» y deja `VERSION` y este CHANGELOG como fuente de la ola vigente.
-- Agrega `procesamiento` (OpenAPI y cliente Go), `rompimientos/`, `breaking-gate`, `check-version-ts`, `test-breaking-gate` y los workflows de promoción.
-- Corrige «nueve paquetes» a doce, los ejemplos de `go get` y las versiones de herramientas (Go 1.27, Node 24, buf 1.45.0).
-- Documenta la allowlist de rupturas, el aviso de renombrado de enums al subir el pin y la regla de número de ola.
-
-**Archivos modificados:**
-- `README.md`
-- `CHANGELOG.md`
 ## 2026-12-22 16:30 [tracer.59] — `ViajeSeguimiento` gana `origen`, `destinos` y `fecha_hora_servicio` (DEC-167 #9, DT-42)
 
 **Para quién:** `pf-svc-bff` (llena los campos en `seguirViaje` desde lo que ya lee de `operacion`), `pf-svc-core` (pin) y `pf-web-frontend-client` (el detalle del viaje lee de `seguirViaje` y deja de recorrer `listarViajes`; tarjeta de Gonzalo).
@@ -41,6 +28,19 @@ Registro de cambios del repositorio. El formato y las reglas están definidos en
 
 **Tags:** DOS al publicarse (git-workflow §9): `v0.1.0-tracer.59` y `packages/api-client-go/v0.1.0-tracer.59`, sobre el mismo commit de `-m`. No se crean en este PR.
 
+## 2026-12-21 [docs] — README al día con el estado de `-d`
+
+**Resumen:** El README seguía describiendo el corte `tracer.2`. Se alinea con `VERSION` (`tracer.56`), con los doce paquetes Go y con el tooling real.
+
+**Cambios:**
+- Sustituye «qué congela `tracer.2`» por «qué cubre» y deja `VERSION` y este CHANGELOG como fuente de la ola vigente.
+- Agrega `procesamiento` (OpenAPI y cliente Go), `rompimientos/`, `breaking-gate`, `check-version-ts`, `test-breaking-gate` y los workflows de promoción.
+- Corrige «nueve paquetes» a doce, los ejemplos de `go get` y las versiones de herramientas (Go 1.27, Node 24, buf 1.45.0).
+- Documenta la allowlist de rupturas, el aviso de renombrado de enums al subir el pin y la regla de número de ola.
+
+**Archivos modificados:**
+- `README.md`
+- `CHANGELOG.md`
 ## 2026-12-22 12:00 [tracer.58] — lectura de flota para el mapa del dashboard: `GET /api/v1/flota/estado-vivo` en `bff` y `listarEstadoVivoFlota` en `procesamiento` (DEC-179)
 
 **Para quién:** `pf-svc-procesamiento` (sirve la lectura interna), `pf-svc-bff` (resuelve el alcance una vez y la expone), `pf-svc-core` (pin) y `pf-web-frontend-internal` (el mapa deja de leer viaje por viaje). `pf-web-frontend-client` no cambia: el cliente recibe `403`.
