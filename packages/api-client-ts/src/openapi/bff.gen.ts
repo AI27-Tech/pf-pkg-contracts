@@ -2107,6 +2107,8 @@ export interface components {
              * @description Opcional; mismo formato que `Id`. null si no aplica.
              */
             cliente_id?: string | null;
+            /** @description Cliente del viaje con su nombre (DEC-184): el mismo `ClienteViajeResumen` que trae `ViajeResumen` en la bandeja. Opcional y aditivo; `cliente_id` se conserva. Solo audiencia Interna. Solo `obtenerViajeInterno` lo llena: las respuestas de `transicionarViaje`, `fijarEta` y `completarFechaHora` lo omiten, y el panel que reemplace su detalle con ellas debe conservar el último `cliente` conocido y no borrarlo cuando falta. Ausente también si el viaje no tiene cliente. Si falta `nombre`, el consumidor muestra el `id`. */
+            readonly cliente?: components["schemas"]["ClienteViajeResumen"];
             origen: string;
             destinos: {
                 nombre: string;
