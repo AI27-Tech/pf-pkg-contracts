@@ -10,7 +10,7 @@ Registro de cambios del repositorio. El formato y las reglas están definidos en
 **Resumen:** ola aditiva. La respuesta de `seguirViaje` (audiencia Cliente) incluye el origen, los destinos y la fecha y hora del servicio del propio viaje del cliente. Salda DT-42.
 
 **Cambios:**
-- `bff.yaml`: `ViajeSeguimiento` suma tres propiedades opcionales (los `required` no cambian). `origen`: `string`, igual que `ViajeResumen.origen`. `destinos`: lista de `DestinoCliente`, esquema nuevo y reducido (`nombre`, `numero_envio`), en el orden de las paradas. Sin `arribo` (captura del operador de que la escolta llegó a la parada; DEC-172 #1 y #3 sacan del portal el «llegó a destino») y sin `fecha_cita` (pendiente de que Producto confirme si el cliente la ve; se agrega después de forma aditiva). `Destino` y `Solicitud.destinos` no cambian. `fecha_hora_servicio`: `date-time` UTC, `nullable`, como en `Solicitud` y `ViajeInterno`. Se actualiza la descripción de `seguirViaje`.
+- `bff.yaml`: `ViajeSeguimiento` suma tres propiedades opcionales (los `required` no cambian). `origen`: `string`, igual que `ViajeResumen.origen`. `destinos`: lista de `DestinoCliente`, esquema nuevo y reducido (`nombre`, `numero_envio`, `fecha_cita`), en el orden de las paradas. Sin `arribo` (captura del operador de que la escolta llegó a la parada; DEC-172 #1 y #3 sacan del portal el «llegó a destino»). `fecha_cita` sí la ve el cliente (DEC-187 #1). `Destino` y `Solicitud.destinos` no cambian. `fecha_hora_servicio`: `date-time` UTC, `nullable`, como en `Solicitud` y `ViajeInterno`. Se actualiza la descripción de `seguirViaje`.
 - `ViajeSeguimiento` también es la respuesta de `transicionarViajeCliente`: el `bff` llena `origen`, `destinos` y `fecha_hora_servicio` ahí igual que en `seguirViaje`, para refrescar sin un segundo GET. Se dice en la descripción de la operación.
 - `VERSION` y `packages/api-client-ts/package.json` (y su lock) a `v0.1.0-tracer.59`. Regenerados Go y TS con `make generate`.
 
@@ -25,7 +25,7 @@ Registro de cambios del repositorio. El formato y las reglas están definidos en
 
 **Condición de entrega:** ola que documenta comportamiento del `bff` (`seguirViaje` y `transicionarViajeCliente`); no se promueve a `-m` antes de que el PR de `pf-svc-bff` que llena los campos (aún sin número) esté fusionado en `-d` (git-workflow §2.2).
 
-**Insumo para la ola de `ViajeResumen` (propuesta por confirmar):** compartir `DestinoCliente`; sin `arribo`; `fecha_cita` solo si Producto la confirma; el tracto lo resuelve `operacion` (precedencia de DEC-167 #6 y orden en servidor de DEC-167 #12), no el `bff`.
+**Insumo para la ola de `ViajeResumen` (DEC-187):** compartir `DestinoCliente` (con `fecha_cita`, sin `arribo`); el tracto lo resuelve `operacion` (precedencia de DEC-167 #6 y orden en servidor de DEC-167 #12), no el `bff`.
 
 **Compatibilidad:** aditiva. `breaking-openapi` pasa. Orden de despliegue: contrato, `bff`, `core`, frontend.
 

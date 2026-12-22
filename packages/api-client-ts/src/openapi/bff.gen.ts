@@ -3490,11 +3490,16 @@ export interface components {
             /** @description Si la unidad arribó a este destino (DEC-012). Captura del operador, no derivado del estado. */
             arribo?: boolean;
         };
-        /** @description Destino del viaje tal como lo ve el cliente (`ViajeSeguimiento.destinos`). Es una forma reducida de `Destino`: solo `nombre` y `numero_envio`. Sin `arribo`: es la captura del operador de que la escolta llegó a la parada, un «llegó a destino» por tramo que DEC-172 #1 y #3 sacan del portal. Sin `fecha_cita`: pendiente de que Producto confirme si el cliente la ve; si se confirma, se agrega en una ola aditiva posterior. */
+        /** @description Destino del viaje tal como lo ve el cliente (`ViajeSeguimiento.destinos`). Es una forma reducida de `Destino`: `nombre`, `numero_envio` y `fecha_cita`. Sin `arribo`: es la captura del operador de que la escolta llegó a la parada, un «llegó a destino» por tramo que DEC-172 #1 y #3 sacan del portal. `fecha_cita` sí la ve el cliente (DEC-187 #1). */
         DestinoCliente: {
             /** @description Destino en texto libre (DEC-010 */
             nombre: string;
             numero_envio?: string;
+            /**
+             * Format: date-time
+             * @description Fecha y hora de la cita en la parada, la que se capturó para el viaje (DEC-187 #1). Opcional; mismo formato que `MarcaTiempo`. null si no aplica.
+             */
+            fecha_cita?: string | null;
         };
         /**
          * @description Estado de la solicitud. Espejo del enum canónico de `contracts/estados/solicitud.estados.yaml` (ADR 38). CI verifica la equivalencia; la fuente canónica es el archivo de estados.

@@ -722,8 +722,11 @@ type Destino struct {
 	NumeroEnvio *string `json:"numero_envio,omitempty"`
 }
 
-// DestinoCliente Destino del viaje tal como lo ve el cliente (`ViajeSeguimiento.destinos`). Es una forma reducida de `Destino`: solo `nombre` y `numero_envio`. Sin `arribo`: es la captura del operador de que la escolta llegó a la parada, un «llegó a destino» por tramo que DEC-172 #1 y #3 sacan del portal. Sin `fecha_cita`: pendiente de que Producto confirme si el cliente la ve; si se confirma, se agrega en una ola aditiva posterior.
+// DestinoCliente Destino del viaje tal como lo ve el cliente (`ViajeSeguimiento.destinos`). Es una forma reducida de `Destino`: `nombre`, `numero_envio` y `fecha_cita`. Sin `arribo`: es la captura del operador de que la escolta llegó a la parada, un «llegó a destino» por tramo que DEC-172 #1 y #3 sacan del portal. `fecha_cita` sí la ve el cliente (DEC-187 #1).
 type DestinoCliente struct {
+	// FechaCita Fecha y hora de la cita en la parada, la que se capturó para el viaje (DEC-187 #1). Opcional; mismo formato que `MarcaTiempo`. null si no aplica.
+	FechaCita *time.Time `json:"fecha_cita"`
+
 	// Nombre Destino en texto libre (DEC-010
 	Nombre      string  `json:"nombre"`
 	NumeroEnvio *string `json:"numero_envio,omitempty"`
