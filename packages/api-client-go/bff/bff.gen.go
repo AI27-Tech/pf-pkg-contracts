@@ -1554,7 +1554,7 @@ type PagoEntrada struct {
 	Referencia *string `json:"referencia"`
 }
 
-// PosicionCliente Última posición GPS de la unidad asignada al viaje, tal como la expone `bff` al cliente (DEC-159). Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo de Motive, que son internos de `procesamiento`. No recalcula el ETA (DEC-159 #12).
+// PosicionCliente OBSOLETO para el cliente (DEC-172 #5): el `bff` ya no la llena. Forma histórica de la última posición GPS de la unidad asignada al viaje (DEC-159). Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo de Motive, que son internos de `procesamiento`. No recalcula el ETA (DEC-159 #12).
 type PosicionCliente struct {
 	// Frescura `en_vivo` si la posición está dentro del umbral de frescura configurado; `stale` si lo excede (DEC-159 #11). La última posición `stale` se muestra etiquetada; no se oculta ni se presenta como en vivo (DEC-159 #12).
 	Frescura PosicionClienteFrescura `json:"frescura"`
@@ -1590,7 +1590,7 @@ type PosicionClienteFrescura string
 // PosicionClienteObjeto Objeto rastreado; en este incremento siempre `unidad`.
 type PosicionClienteObjeto string
 
-// PosicionEscoltaCliente Última posición de una unidad de la escolta tal como la ve el cliente (DEC-159 #16.12). El cliente la rotula «Escolta {orden}». No trae `unidad_id`, `vehicle_id`, `gps_id`, placas, número económico ni el payload crudo del proveedor.
+// PosicionEscoltaCliente OBSOLETO para el cliente (DEC-172 #5): el `bff` ya no la llena. Forma histórica de la última posición de una unidad de la escolta (DEC-159 #16.12). El cliente la rotula «Escolta {orden}». No trae `unidad_id`, `vehicle_id`, `gps_id`, placas, número económico ni el payload crudo del proveedor.
 type PosicionEscoltaCliente struct {
 	// Frescura Mismo enum que `PosicionCliente.frescura`. `en_vivo` si `located_at` está dentro del umbral de Catálogos; `stale` si lo excede. La posición `stale` se muestra etiquetada, no se oculta.
 	Frescura PosicionClienteFrescura `json:"frescura"`
@@ -2271,13 +2271,11 @@ type ViajeSeguimiento struct {
 	// Origen Origen del viaje en texto libre, tal como lo capturó el cliente en la solicitud o Operación al crearlo (DEC-010 #1). Mismo valor que `ViajeResumen.origen`, `ViajeInterno.origen` y `Viaje.origen` de `operacion`. Dato del propio viaje del cliente, no la posición de la escolta (DEC-172 no cambia). Ausente si el `bff` aún no lo llena; DEC-167 #9.
 	Origen *string `json:"origen,omitempty"`
 
-	// Posicion OBSOLETO: se conserva por compatibilidad; usar `posiciones`, que cubre escoltas de varias unidades (DEC-159 #16.12).
-	//
-	// Última posición GPS conocida de la unidad asignada al viaje (DEC-159). Ausente o `null` cuando no hay posición atribuida a la unidad del viaje; una posición no atribuida nunca se expone. La frescura `stale` no la oculta: el cliente la ve etiquetada (DEC-159 #7 y #12).
+	// Posicion OBSOLETO: el `bff` ya no la llena para el cliente (DEC-172 #5); llega siempre ausente o `null`. Se conserva en el esquema por compatibilidad y se retira en una ola posterior.
 	// Deprecated:
 	Posicion *PosicionCliente `json:"posicion"`
 
-	// Posiciones Última posición de cada unidad de la escolta, una por unidad, solo mientras el viaje está en curso (DEC-159 #16.12). Vacía o ausente en otro caso. El cliente las nombra «Escolta {orden}» y nunca recibe número económico, placas ni `unidad_id`. Si el viaje está *En camino* y no hay ninguna posición, el front muestra «Ubicación no disponible por el momento» sin mapa vacío. La `frescura` la calcula el `bff` comparando `located_at` contra el umbral de Catálogos (`obtenerUmbralFrescura`); la etiqueta visible «Sin actualizar · hace N min» es texto del front. Esta forma la usan `seguirViaje` y `transicionarViajeCliente`.
+	// Posiciones OBSOLETO: el `bff` ya no la llena para el cliente en `seguirViaje` ni en `transicionarViajeCliente` (DEC-172 #5); llega siempre vacía o ausente. La posición de la escolta no sale al portal. Se conserva en el esquema por compatibilidad y se retira en una ola posterior.
 	Posiciones *[]PosicionEscoltaCliente `json:"posiciones,omitempty"`
 }
 
