@@ -103,7 +103,7 @@ export interface paths {
         };
         /**
          * Detalle/seguimiento compuesto del viaje (lectura de hitos V1).
-         * @description Lectura inicial y periódica por POLLING HTTP (ADR 27). `bff` compone: hito de estado, ETA manual con marca `stale`, incidencia curada desde `operacion` y la última `posicion` GPS de la unidad asignada al viaje (DEC-159). Para el cliente, la incidencia es la vista curada (categoría + estado), nunca el tipo interno (DEC-006). La posición no expone `vehicle_id` ni el payload crudo del proveedor, y solo se incluye si está atribuida a la unidad del viaje del cliente; si no hay, va ausente o `null` (DEC-159 #7, #12 y #16). Además trae `origen`, `destinos` y `fecha_hora_servicio` del propio viaje del cliente, para que el detalle del portal no lea el listado (DEC-167 #9, DT-42).
+         * @description Lectura inicial y periódica por POLLING HTTP (ADR 27). `bff` compone: hito de estado, ETA manual con marca `stale`, incidencia curada desde `operacion`. Para el cliente, la incidencia es la vista curada (categoría + estado), nunca el tipo interno (DEC-006). El `bff` NO llena `posicion` ni `posiciones` para el cliente: la posición de la escolta no sale al portal (DEC-172 #5). Los campos siguen en el esquema como opcionales y obsoletos, y se retiran en una ola posterior. Además trae `origen`, `destinos` y `fecha_hora_servicio` del propio viaje del cliente, para que el detalle del portal no lea el listado (DEC-167 #9, DT-42).
          */
         get: operations["seguirViaje"];
         put?: never;
@@ -2236,15 +2236,13 @@ export interface components {
             cancelacion_con_penalizacion?: boolean;
             /**
              * @deprecated
-             * @description OBSOLETO: se conserva por compatibilidad; usar `posiciones`, que cubre escoltas de varias unidades (DEC-159 #16.12).
-             *
-             *     Última posición GPS conocida de la unidad asignada al viaje (DEC-159). Ausente o `null` cuando no hay posición atribuida a la unidad del viaje; una posición no atribuida nunca se expone. La frescura `stale` no la oculta: el cliente la ve etiquetada (DEC-159 #7 y #12).
+             * @description OBSOLETO: el `bff` ya no la llena para el cliente (DEC-172 #5); llega siempre ausente o `null`. Se conserva en el esquema por compatibilidad y se retira en una ola posterior.
              */
             posicion?: components["schemas"]["PosicionCliente"] | null;
-            /** @description Última posición de cada unidad de la escolta, una por unidad, solo mientras el viaje está en curso (DEC-159 #16.12). Vacía o ausente en otro caso. El cliente las nombra «Escolta {orden}» y nunca recibe número económico, placas ni `unidad_id`. Si el viaje está *En camino* y no hay ninguna posición, el front muestra «Ubicación no disponible por el momento» sin mapa vacío. La `frescura` la calcula el `bff` comparando `located_at` contra el umbral de Catálogos (`obtenerUmbralFrescura`); la etiqueta visible «Sin actualizar · hace N min» es texto del front. Esta forma la usan `seguirViaje` y `transicionarViajeCliente`. */
+            /** @description OBSOLETO: el `bff` ya no la llena para el cliente en `seguirViaje` ni en `transicionarViajeCliente` (DEC-172 #5); llega siempre vacía o ausente. La posición de la escolta no sale al portal. Se conserva en el esquema por compatibilidad y se retira en una ola posterior. */
             posiciones?: components["schemas"]["PosicionEscoltaCliente"][];
         };
-        /** @description Última posición GPS de la unidad asignada al viaje, tal como la expone `bff` al cliente (DEC-159). Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo de Motive, que son internos de `procesamiento`. No recalcula el ETA (DEC-159 #12). */
+        /** @description OBSOLETO para el cliente (DEC-172 #5): el `bff` ya no la llena. Forma histórica de la última posición GPS de la unidad asignada al viaje (DEC-159). Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo de Motive, que son internos de `procesamiento`. No recalcula el ETA (DEC-159 #12). */
         PosicionCliente: {
             /**
              * @description Objeto rastreado; en este incremento siempre `unidad`.
@@ -2282,7 +2280,7 @@ export interface components {
              */
             frescura: "en_vivo" | "stale";
         };
-        /** @description Última posición de una unidad de la escolta tal como la ve el cliente (DEC-159 #16.12). El cliente la rotula «Escolta {orden}». No trae `unidad_id`, `vehicle_id`, `gps_id`, placas, número económico ni el payload crudo del proveedor. */
+        /** @description OBSOLETO para el cliente (DEC-172 #5): el `bff` ya no la llena. Forma histórica de la última posición de una unidad de la escolta (DEC-159 #16.12). El cliente la rotula «Escolta {orden}». No trae `unidad_id`, `vehicle_id`, `gps_id`, placas, número económico ni el payload crudo del proveedor. */
         PosicionEscoltaCliente: {
             /** @description Posición de la unidad dentro de la escolta, desde 1; el front muestra «Escolta {orden}». */
             orden: number;
