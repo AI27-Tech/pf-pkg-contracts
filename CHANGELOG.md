@@ -16,6 +16,31 @@ Registro de cambios del repositorio. El formato y las reglas están definidos en
 **Archivos modificados:**
 - `README.md`
 - `CHANGELOG.md`
+## 2026-12-22 16:30 [tracer.59] — `ViajeSeguimiento` gana `origen`, `destinos` y `fecha_hora_servicio` (DEC-167 #9, DT-42)
+
+**Para quién:** `pf-svc-bff` (llena los campos en `seguirViaje` desde lo que ya lee de `operacion`), `pf-svc-core` (pin) y `pf-web-frontend-client` (el detalle del viaje lee de `seguirViaje` y deja de recorrer `listarViajes`; tarjeta de Gonzalo).
+
+**Resumen:** ola aditiva. La respuesta de `seguirViaje` (audiencia Cliente) incluye el origen, los destinos y la fecha y hora del servicio del propio viaje del cliente. Salda DT-42.
+
+**Cambios:**
+- `bff.yaml`: `ViajeSeguimiento` suma tres propiedades opcionales (los `required` no cambian). `origen`: `string`, igual que `ViajeResumen.origen`. `destinos`: lista de `Destino` (el mismo esquema que `Solicitud.destinos`: `nombre`, `numero_envio`, `fecha_cita`, `arribo`), en el orden de las paradas. `fecha_hora_servicio`: `date-time` UTC, `nullable`, como en `Solicitud` y `ViajeInterno`. Se actualiza la descripción de `seguirViaje`.
+- `ViajeSeguimiento` también es la respuesta de `transicionarViajeCliente`: ahí los campos son opcionales y el `bff` los puede omitir.
+- `VERSION` y `packages/api-client-ts/package.json` (y su lock) a `v0.1.0-tracer.59`. Regenerados Go y TS con `make generate`.
+
+**Reglas del contrato:**
+- Son datos del propio viaje del cliente, no la posición de la escolta (DEC-172 no cambia).
+- `fecha_hora_servicio` es `null` si el viaje no tiene fecha (p. ej. lo creó Operación sin ella). Los tres campos pueden venir ausentes mientras `pf-svc-bff` no los llene.
+- Go: `FechaHoraServicio` es `*time.Time` sin `omitempty` (como el resto del repo), así que ausente y `null` se serializan igual (`null`).
+- Fuera de esta ola: `tracto` (DEC-167 #9, «después»), los indicadores de incidencia y emergencia (pendiente de DEC-167: viajes o casos) y `ViajeResumen`.
+
+**Condición de entrega:** ola que documenta comportamiento del `bff` (`seguirViaje`); no se promueve a `-m` antes de que `pf-svc-bff` llene los campos en `-d` (git-workflow §2.2).
+
+**Compatibilidad:** aditiva. `breaking-openapi` pasa. Orden de despliegue: contrato, `bff`, `core`, frontend.
+
+**Aviso al subir el pin del cliente Go (git-workflow §8):** sin renombres de constantes; no hay enums nuevos.
+
+**Tags:** DOS al publicarse (git-workflow §9): `v0.1.0-tracer.59` y `packages/api-client-go/v0.1.0-tracer.59`, sobre el mismo commit de `-m`. No se crean en este PR.
+
 ## 2026-12-22 12:00 [tracer.58] — lectura de flota para el mapa del dashboard: `GET /api/v1/flota/estado-vivo` en `bff` y `listarEstadoVivoFlota` en `procesamiento` (DEC-179)
 
 **Para quién:** `pf-svc-procesamiento` (sirve la lectura interna), `pf-svc-bff` (resuelve el alcance una vez y la expone), `pf-svc-core` (pin) y `pf-web-frontend-internal` (el mapa deja de leer viaje por viaje). `pf-web-frontend-client` no cambia: el cliente recibe `403`.
