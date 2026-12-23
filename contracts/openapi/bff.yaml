@@ -4454,11 +4454,14 @@ components:
           nullable: true
           description: >-
             Tracto vigente del viaje, el que resuelve `operacion` (DEC-167 #6,
-            DEC-187 #3): el que capturó el cliente o, si la ficha técnica lo
-            completó con un valor distinto, el de la ficha. El `bff` lo pasa
-            tal cual, sin componerlo. Dato del viaje, no la posición de la
-            escolta (DEC-172 no cambia). `null` o ausente si no hay dato.
-            Ausente si el `bff` aún no lo llena; DEC-167 #9.
+            DEC-187 #3): el que capturó el cliente o, si la editó, el de la
+            ficha técnica, porque la ficha lo sobrescribe (y puede borrarlo).
+            El `bff` lo pasa tal cual, sin componerlo. Dato del viaje, no la
+            posición de la escolta (DEC-172 no cambia). `null` o ausente si no
+            hay dato. En Go no lleva `omitempty`: un `bff` que no lo llena lo
+            serializa como `null`, así que el consumidor no debe sobrescribir
+            un tracto ya conocido con `null` si la respuesta no es una lectura
+            completa. DEC-167 #9.
 
     ClienteViajeResumen:
       type: object
@@ -4714,8 +4717,9 @@ components:
           description: >-
             Destinos del viaje, en el orden de las paradas (multi-parada,
             DEC-013), en la forma reducida `DestinoCliente` (`nombre`,
-            `numero_envio` y `fecha_cita`), no el `Destino` completo. Dato del propio viaje del
-            cliente, no la posición de la escolta (DEC-172 no cambia). Ausente
+            `numero_envio` y `fecha_cita`), no el `Destino` completo. Dato del
+            propio viaje del cliente, no la posición de la escolta (DEC-172 no
+            cambia). Ausente
             si el `bff` aún no lo llena; DEC-167 #9.
         fecha_hora_servicio:
           type: string
@@ -4736,11 +4740,14 @@ components:
           nullable: true
           description: >-
             Tracto vigente del viaje, el que resuelve `operacion` (DEC-167 #6,
-            DEC-187 #3): el que capturó el cliente o, si la ficha técnica lo
-            completó con un valor distinto, el de la ficha. El `bff` lo pasa
-            tal cual, sin componerlo. Dato del viaje, no la posición de la
-            escolta (DEC-172 no cambia). `null` o ausente si no hay dato.
-            Ausente si el `bff` aún no lo llena; DEC-167 #9.
+            DEC-187 #3): el que capturó el cliente o, si la editó, el de la
+            ficha técnica, porque la ficha lo sobrescribe (y puede borrarlo).
+            El `bff` lo pasa tal cual, sin componerlo. Dato del viaje, no la
+            posición de la escolta (DEC-172 no cambia). `null` o ausente si no
+            hay dato. En Go no lleva `omitempty`: un `bff` que no lo llena lo
+            serializa como `null`, así que el consumidor no debe sobrescribir
+            un tracto ya conocido con `null` si la respuesta no es una lectura
+            completa. DEC-167 #9.
         cancelacion_con_penalizacion:
           type: boolean
           description: >-
@@ -7356,8 +7363,9 @@ components:
       additionalProperties: false
       required: [nombre]
       description: >-
-        Destino del viaje tal como lo ve el cliente (`ViajeSeguimiento.destinos`
-        y `ViajeResumen.destinos`).
+        Destino del viaje en la forma que puede ver el cliente
+        (`ViajeSeguimiento.destinos` y `ViajeResumen.destinos`; Interno recibe
+        la misma forma en `ViajeResumen`).
         Es una forma reducida de `Destino`: `nombre`, `numero_envio` y
         `fecha_cita`. Sin `arribo`: es la captura del operador de que la escolta
         llegó a la parada, un «llegó a destino» por tramo que DEC-172 #1 y #3

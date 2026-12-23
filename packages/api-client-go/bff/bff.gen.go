@@ -722,7 +722,7 @@ type Destino struct {
 	NumeroEnvio *string `json:"numero_envio,omitempty"`
 }
 
-// DestinoCliente Destino del viaje tal como lo ve el cliente (`ViajeSeguimiento.destinos` y `ViajeResumen.destinos`). Es una forma reducida de `Destino`: `nombre`, `numero_envio` y `fecha_cita`. Sin `arribo`: es la captura del operador de que la escolta llegó a la parada, un «llegó a destino» por tramo que DEC-172 #1 y #3 sacan del portal. `fecha_cita` sí la ve el cliente (DEC-187 #1).
+// DestinoCliente Destino del viaje en la forma que puede ver el cliente (`ViajeSeguimiento.destinos` y `ViajeResumen.destinos`; Interno recibe la misma forma en `ViajeResumen`). Es una forma reducida de `Destino`: `nombre`, `numero_envio` y `fecha_cita`. Sin `arribo`: es la captura del operador de que la escolta llegó a la parada, un «llegó a destino» por tramo que DEC-172 #1 y #3 sacan del portal. `fecha_cita` sí la ve el cliente (DEC-187 #1).
 type DestinoCliente struct {
 	// FechaCita Fecha y hora de la cita en la parada, la que se capturó para el viaje (DEC-187 #1). Opcional; mismo formato que `MarcaTiempo`. null si no aplica.
 	FechaCita *time.Time `json:"fecha_cita"`
@@ -2244,7 +2244,7 @@ type ViajeResumen struct {
 	Id     Id     `json:"id"`
 	Origen string `json:"origen"`
 
-	// Tracto Tracto vigente del viaje, el que resuelve `operacion` (DEC-167 #6, DEC-187 #3): el que capturó el cliente o, si la ficha técnica lo completó con un valor distinto, el de la ficha. El `bff` lo pasa tal cual, sin componerlo. Dato del viaje, no la posición de la escolta (DEC-172 no cambia). `null` o ausente si no hay dato. Ausente si el `bff` aún no lo llena; DEC-167 #9.
+	// Tracto Tracto vigente del viaje, el que resuelve `operacion` (DEC-167 #6, DEC-187 #3): el que capturó el cliente o, si la editó, el de la ficha técnica, porque la ficha lo sobrescribe (y puede borrarlo). El `bff` lo pasa tal cual, sin componerlo. Dato del viaje, no la posición de la escolta (DEC-172 no cambia). `null` o ausente si no hay dato. En Go no lleva `omitempty`: un `bff` que no lo llena lo serializa como `null`, así que el consumidor no debe sobrescribir un tracto ya conocido con `null` si la respuesta no es una lectura completa. DEC-167 #9.
 	Tracto *Tracto `json:"tracto"`
 
 	// Unidades Unidades de la escolta vigente del viaje (DEC-149 #11), con su número económico legible que compone el `bff` desde `catalogos` (como `vehiculo` en `Unidad`, tracer.38). Vacío o ausente si el viaje no tiene escolta asignada. Solo audiencia Interno: el `bff` lo omite para el Cliente, cuyo portal no muestra la escolta (DEC-001, DEC-149 #14).
@@ -2287,7 +2287,7 @@ type ViajeSeguimiento struct {
 	// Posiciones OBSOLETO: el `bff` ya no la llena para el cliente en `seguirViaje` ni en `transicionarViajeCliente` (DEC-172 #5); llega siempre vacía o ausente. La posición de la escolta no sale al portal. Se conserva en el esquema por compatibilidad y se retira en una ola posterior.
 	Posiciones *[]PosicionEscoltaCliente `json:"posiciones,omitempty"`
 
-	// Tracto Tracto vigente del viaje, el que resuelve `operacion` (DEC-167 #6, DEC-187 #3): el que capturó el cliente o, si la ficha técnica lo completó con un valor distinto, el de la ficha. El `bff` lo pasa tal cual, sin componerlo. Dato del viaje, no la posición de la escolta (DEC-172 no cambia). `null` o ausente si no hay dato. Ausente si el `bff` aún no lo llena; DEC-167 #9.
+	// Tracto Tracto vigente del viaje, el que resuelve `operacion` (DEC-167 #6, DEC-187 #3): el que capturó el cliente o, si la editó, el de la ficha técnica, porque la ficha lo sobrescribe (y puede borrarlo). El `bff` lo pasa tal cual, sin componerlo. Dato del viaje, no la posición de la escolta (DEC-172 no cambia). `null` o ausente si no hay dato. En Go no lleva `omitempty`: un `bff` que no lo llena lo serializa como `null`, así que el consumidor no debe sobrescribir un tracto ya conocido con `null` si la respuesta no es una lectura completa. DEC-167 #9.
 	Tracto *Tracto `json:"tracto"`
 }
 
