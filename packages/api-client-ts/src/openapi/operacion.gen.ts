@@ -758,6 +758,8 @@ export interface components {
              * @description Opcional; mismo formato que `MarcaTiempo`. null si no aplica.
              */
             fecha_hora_servicio?: string | null;
+            /** @description Tracto vigente del viaje: el que capturó el cliente en la solicitud (u Operación al crear el viaje) o, si la editó, el de la ficha técnica, porque la ficha lo sobrescribe (DEC-167 #6, DEC-187 #3). `null` o ausente si no hay dato en ningún campo. Lo llenan `listarViajes` y `obtenerViaje`; las demás operaciones que devuelven `Viaje` pueden traerlo `null` (en Go no lleva `omitempty`), así que el consumidor no debe sobrescribir un tracto ya conocido con `null` desde ellas. */
+            tracto?: components["schemas"]["Tracto"] | null;
             /** @description Tipo de servicio/monitoreo que el cliente eligió en la solicitud (DEC-010 #3). SOLO LECTURA en E8-T12: el monitorista lo visualiza, no lo edita. `string` (no enum) porque los valores de catálogo siguen pendientes (DEC-104 #4); estrechar a enum después es breaking. */
             tipo_servicio?: string | null;
             /**
