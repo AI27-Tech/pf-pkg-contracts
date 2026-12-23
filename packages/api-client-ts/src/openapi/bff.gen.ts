@@ -2108,6 +2108,15 @@ export interface components {
             readonly cliente?: components["schemas"]["ClienteViajeResumen"];
             /** @description Unidades de la escolta vigente del viaje (DEC-149 #11), con su número económico legible que compone el `bff` desde `catalogos` (como `vehiculo` en `Unidad`, tracer.38). Vacío o ausente si el viaje no tiene escolta asignada. Solo audiencia Interno: el `bff` lo omite para el Cliente, cuyo portal no muestra la escolta (DEC-001, DEC-149 #14). */
             readonly unidades?: components["schemas"]["UnidadViajeResumen"][];
+            /** @description Destinos del viaje, en el orden de las paradas (DEC-013), en la forma reducida `DestinoCliente` (`nombre`, `numero_envio` y `fecha_cita`): el cliente ve la cita, no el `arribo` (DEC-187). Mismo esquema que `ViajeSeguimiento.destinos`. Ambas audiencias (Cliente e Interno). Dato del viaje, no la posición de la escolta (DEC-172 no cambia). Ausente si el `bff` aún no lo llena; DEC-167 #9. */
+            destinos?: components["schemas"]["DestinoCliente"][];
+            /**
+             * Format: date-time
+             * @description Fecha y hora vigente del servicio, instante en UTC (RFC 3339, como `MarcaTiempo`): la que el cliente pidió o la que fijó `cotizacion` al cotizar o reprogramar. `null` y ausente significan lo mismo: el viaje no tiene fecha de servicio (p. ej. lo creó Operación sin ella). En Go el campo no lleva `omitempty`, así que un `bff` que no lo llena lo serializa como `null`: el consumidor no debe sobrescribir una fecha ya conocida con `null` si la respuesta no es una lectura completa. El front la muestra en la zona del usuario. Ambas audiencias. DEC-167 #9.
+             */
+            fecha_hora_servicio?: string | null;
+            /** @description Tracto vigente del viaje, el que resuelve `operacion` (DEC-167 #6, DEC-187 #3): el que capturó el cliente o, si la ficha técnica lo completó con un valor distinto, el de la ficha. El `bff` lo pasa tal cual, sin componerlo. Dato del viaje, no la posición de la escolta (DEC-172 no cambia). `null` o ausente si no hay dato. Ausente si el `bff` aún no lo llena; DEC-167 #9. */
+            tracto?: components["schemas"]["Tracto"] | null;
         };
         ClienteViajeResumen: {
             id: components["schemas"]["Id"];
@@ -2225,13 +2234,15 @@ export interface components {
             incidencias: components["schemas"]["IncidenciaCurada"][];
             /** @description Origen del viaje en texto libre, tal como lo capturó el cliente en la solicitud o Operación al crearlo (DEC-010 #1). Mismo valor que `ViajeResumen.origen`, `ViajeInterno.origen` y `Viaje.origen` de `operacion`. Dato del propio viaje del cliente, no la posición de la escolta (DEC-172 no cambia). Ausente si el `bff` aún no lo llena; DEC-167 #9. */
             origen?: string;
-            /** @description Destinos del viaje, en el orden de las paradas (multi-parada, DEC-013), en la forma reducida `DestinoCliente` (`nombre` y `numero_envio`), no el `Destino` completo. Dato del propio viaje del cliente, no la posición de la escolta (DEC-172 no cambia). Ausente si el `bff` aún no lo llena; DEC-167 #9. */
+            /** @description Destinos del viaje, en el orden de las paradas (multi-parada, DEC-013), en la forma reducida `DestinoCliente` (`nombre`, `numero_envio` y `fecha_cita`), no el `Destino` completo. Dato del propio viaje del cliente, no la posición de la escolta (DEC-172 no cambia). Ausente si el `bff` aún no lo llena; DEC-167 #9. */
             destinos?: components["schemas"]["DestinoCliente"][];
             /**
              * Format: date-time
              * @description Fecha y hora vigente del servicio, instante en UTC (RFC 3339, como `MarcaTiempo`): la que el cliente pidió o la que fijó `cotizacion` al cotizar o reprogramar. `null` y ausente significan lo mismo: el viaje no tiene fecha de servicio (p. ej. lo creó Operación sin ella). En Go el campo no lleva `omitempty`, así que un `bff` que no lo llena lo serializa como `null`: el consumidor no debe sobrescribir una fecha ya conocida con `null` si la respuesta no es una lectura completa. El front la muestra en la zona del usuario. DEC-167 #9.
              */
             fecha_hora_servicio?: string | null;
+            /** @description Tracto vigente del viaje, el que resuelve `operacion` (DEC-167 #6, DEC-187 #3): el que capturó el cliente o, si la ficha técnica lo completó con un valor distinto, el de la ficha. El `bff` lo pasa tal cual, sin componerlo. Dato del viaje, no la posición de la escolta (DEC-172 no cambia). `null` o ausente si no hay dato. Ausente si el `bff` aún no lo llena; DEC-167 #9. */
+            tracto?: components["schemas"]["Tracto"] | null;
             /** @description `true` si cancelar este viaje lleva marca de penalización, o ya la lleva por haberse cancelado: el viaje nació de una solicitud pagada (DEC-148 #14). `false` si lo creó Operación (DEC-148 #27). El cliente lo usa para mostrar el aviso del 50% antes de cancelar (DEC-042) y su confirmación después. Argos solo marca; no calcula ni guarda el monto (DEC-148 #6). Ausente se lee como `false`. */
             cancelacion_con_penalizacion?: boolean;
             /**
@@ -3488,7 +3499,7 @@ export interface components {
             /** @description Si la unidad arribó a este destino (DEC-012). Captura del operador, no derivado del estado. */
             arribo?: boolean;
         };
-        /** @description Destino del viaje tal como lo ve el cliente (`ViajeSeguimiento.destinos`). Es una forma reducida de `Destino`: `nombre`, `numero_envio` y `fecha_cita`. Sin `arribo`: es la captura del operador de que la escolta llegó a la parada, un «llegó a destino» por tramo que DEC-172 #1 y #3 sacan del portal. `fecha_cita` sí la ve el cliente (DEC-187 #1). */
+        /** @description Destino del viaje tal como lo ve el cliente (`ViajeSeguimiento.destinos` y `ViajeResumen.destinos`). Es una forma reducida de `Destino`: `nombre`, `numero_envio` y `fecha_cita`. Sin `arribo`: es la captura del operador de que la escolta llegó a la parada, un «llegó a destino» por tramo que DEC-172 #1 y #3 sacan del portal. `fecha_cita` sí la ve el cliente (DEC-187 #1). */
         DestinoCliente: {
             /** @description Destino en texto libre (DEC-010 */
             nombre: string;

@@ -722,7 +722,7 @@ type Destino struct {
 	NumeroEnvio *string `json:"numero_envio,omitempty"`
 }
 
-// DestinoCliente Destino del viaje tal como lo ve el cliente (`ViajeSeguimiento.destinos`). Es una forma reducida de `Destino`: `nombre`, `numero_envio` y `fecha_cita`. Sin `arribo`: es la captura del operador de que la escolta llegó a la parada, un «llegó a destino» por tramo que DEC-172 #1 y #3 sacan del portal. `fecha_cita` sí la ve el cliente (DEC-187 #1).
+// DestinoCliente Destino del viaje tal como lo ve el cliente (`ViajeSeguimiento.destinos` y `ViajeResumen.destinos`). Es una forma reducida de `Destino`: `nombre`, `numero_envio` y `fecha_cita`. Sin `arribo`: es la captura del operador de que la escolta llegó a la parada, un «llegó a destino» por tramo que DEC-172 #1 y #3 sacan del portal. `fecha_cita` sí la ve el cliente (DEC-187 #1).
 type DestinoCliente struct {
 	// FechaCita Fecha y hora de la cita en la parada, la que se capturó para el viaje (DEC-187 #1). Opcional; mismo formato que `MarcaTiempo`. null si no aplica.
 	FechaCita *time.Time `json:"fecha_cita"`
@@ -2231,12 +2231,21 @@ type ViajeResumen struct {
 	// Cliente Cliente del viaje (DEC-149 #11). Solo audiencia Interno: el `bff` lo omite para el Cliente (DEC-149 #14). El `nombre` lo compone el `bff` desde `catalogos`.
 	Cliente *ClienteViajeResumen `json:"cliente,omitempty"`
 
+	// Destinos Destinos del viaje, en el orden de las paradas (DEC-013), en la forma reducida `DestinoCliente` (`nombre`, `numero_envio` y `fecha_cita`): el cliente ve la cita, no el `arribo` (DEC-187). Mismo esquema que `ViajeSeguimiento.destinos`. Ambas audiencias (Cliente e Interno). Dato del viaje, no la posición de la escolta (DEC-172 no cambia). Ausente si el `bff` aún no lo llena; DEC-167 #9.
+	Destinos *[]DestinoCliente `json:"destinos,omitempty"`
+
 	// Estado Token de estado tal como lo publica `operacion` (ADR 19).
 	Estado string `json:"estado"`
+
+	// FechaHoraServicio Fecha y hora vigente del servicio, instante en UTC (RFC 3339, como `MarcaTiempo`): la que el cliente pidió o la que fijó `cotizacion` al cotizar o reprogramar. `null` y ausente significan lo mismo: el viaje no tiene fecha de servicio (p. ej. lo creó Operación sin ella). En Go el campo no lleva `omitempty`, así que un `bff` que no lo llena lo serializa como `null`: el consumidor no debe sobrescribir una fecha ya conocida con `null` si la respuesta no es una lectura completa. El front la muestra en la zona del usuario. Ambas audiencias. DEC-167 #9.
+	FechaHoraServicio *time.Time `json:"fecha_hora_servicio"`
 
 	// Id Identificador único (UUID). Nunca un correlativo expuesto.
 	Id     Id     `json:"id"`
 	Origen string `json:"origen"`
+
+	// Tracto Tracto vigente del viaje, el que resuelve `operacion` (DEC-167 #6, DEC-187 #3): el que capturó el cliente o, si la ficha técnica lo completó con un valor distinto, el de la ficha. El `bff` lo pasa tal cual, sin componerlo. Dato del viaje, no la posición de la escolta (DEC-172 no cambia). `null` o ausente si no hay dato. Ausente si el `bff` aún no lo llena; DEC-167 #9.
+	Tracto *Tracto `json:"tracto"`
 
 	// Unidades Unidades de la escolta vigente del viaje (DEC-149 #11), con su número económico legible que compone el `bff` desde `catalogos` (como `vehiculo` en `Unidad`, tracer.38). Vacío o ausente si el viaje no tiene escolta asignada. Solo audiencia Interno: el `bff` lo omite para el Cliente, cuyo portal no muestra la escolta (DEC-001, DEC-149 #14).
 	Unidades *[]UnidadViajeResumen `json:"unidades,omitempty"`
@@ -2247,7 +2256,7 @@ type ViajeSeguimiento struct {
 	// CancelacionConPenalizacion `true` si cancelar este viaje lleva marca de penalización, o ya la lleva por haberse cancelado: el viaje nació de una solicitud pagada (DEC-148 #14). `false` si lo creó Operación (DEC-148 #27). El cliente lo usa para mostrar el aviso del 50% antes de cancelar (DEC-042) y su confirmación después. Argos solo marca; no calcula ni guarda el monto (DEC-148 #6). Ausente se lee como `false`.
 	CancelacionConPenalizacion *bool `json:"cancelacion_con_penalizacion,omitempty"`
 
-	// Destinos Destinos del viaje, en el orden de las paradas (multi-parada, DEC-013), en la forma reducida `DestinoCliente` (`nombre` y `numero_envio`), no el `Destino` completo. Dato del propio viaje del cliente, no la posición de la escolta (DEC-172 no cambia). Ausente si el `bff` aún no lo llena; DEC-167 #9.
+	// Destinos Destinos del viaje, en el orden de las paradas (multi-parada, DEC-013), en la forma reducida `DestinoCliente` (`nombre`, `numero_envio` y `fecha_cita`), no el `Destino` completo. Dato del propio viaje del cliente, no la posición de la escolta (DEC-172 no cambia). Ausente si el `bff` aún no lo llena; DEC-167 #9.
 	Destinos *[]DestinoCliente `json:"destinos,omitempty"`
 
 	// Eta ETA estimado, no en vivo; con marca de obsolescencia (stale).
@@ -2277,6 +2286,9 @@ type ViajeSeguimiento struct {
 
 	// Posiciones OBSOLETO: el `bff` ya no la llena para el cliente en `seguirViaje` ni en `transicionarViajeCliente` (DEC-172 #5); llega siempre vacía o ausente. La posición de la escolta no sale al portal. Se conserva en el esquema por compatibilidad y se retira en una ola posterior.
 	Posiciones *[]PosicionEscoltaCliente `json:"posiciones,omitempty"`
+
+	// Tracto Tracto vigente del viaje, el que resuelve `operacion` (DEC-167 #6, DEC-187 #3): el que capturó el cliente o, si la ficha técnica lo completó con un valor distinto, el de la ficha. El `bff` lo pasa tal cual, sin componerlo. Dato del viaje, no la posición de la escolta (DEC-172 no cambia). `null` o ausente si no hay dato. Ausente si el `bff` aún no lo llena; DEC-167 #9.
+	Tracto *Tracto `json:"tracto"`
 }
 
 // Conflicto defines model for Conflicto.
