@@ -3,6 +3,31 @@
 Registro de cambios del repositorio. El formato y las reglas están definidos en
 `.kiro/steering/changelog.md`. Entradas en español, las más recientes primero.
 
+## 2026-12-23 11:00 [tracer.60] — `ViajeResumen` gana `destinos`, `fecha_hora_servicio` y `tracto`; `ViajeSeguimiento` y `Viaje` ganan `tracto` (DEC-167 #6 y #9, DEC-187)
+
+**Para quién:** `pf-svc-operacion` (llena `Viaje.tracto` en `listarViajes` y `obtenerViaje`), `pf-svc-bff` (llena los campos de `ViajeResumen` y `ViajeSeguimiento`), `pf-svc-core` (pin) y `pf-web-frontend-client` (el listado del cliente muestra destino, tracto y fecha del servicio; tarjeta de Gonzalo).
+
+**Resumen:** ola aditiva. El listado (`ViajeResumen`) suma los destinos, la fecha y hora del servicio y el tracto del viaje; el detalle (`ViajeSeguimiento`) suma el tracto, que la ola `tracer.59` dejó «para después». `operacion` expone el tracto en `Viaje`.
+
+**Cambios:**
+- `operacion.yaml`: `Viaje.tracto` (`Tracto`, `nullable`, opcional). Es el tracto vigente del viaje: el que capturó el cliente en la solicitud (u Operación al crear) o, si la ficha técnica lo editó, el de la ficha, porque `guardarFicha` lo sobrescribe. La precedencia de DEC-167 #6 sale del dato guardado, no de una regla en el `bff`. Lo llenan `listarViajes` y `obtenerViaje`.
+- `bff.yaml`: `ViajeResumen` suma `destinos` (lista de `DestinoCliente`, en el orden de las paradas), `fecha_hora_servicio` (misma forma y reglas que en `ViajeSeguimiento`) y `tracto` (`Tracto`, `nullable`). Los `required` no cambian. Aplican a ambas audiencias (Cliente e Interno).
+- `bff.yaml`: `ViajeSeguimiento` suma `tracto` con la misma forma y regla. El `bff` lo pasa tal cual desde `operacion`.
+- Textos desactualizados: `ViajeSeguimiento.destinos` ya no dice que `DestinoCliente` trae solo `nombre` y `numero_envio` (trae también `fecha_cita`); `DestinoCliente` dice que lo comparten `ViajeSeguimiento.destinos` y `ViajeResumen.destinos`.
+- `VERSION` y `packages/api-client-ts/package.json` (y su lock) a `v0.1.0-tracer.60`. Regenerados Go y TS con `make generate`; el diff generado son solo los campos nuevos y sus comentarios, sin renombres de constantes de enum.
+
+**Reglas del contrato:**
+- Son datos del viaje, no la posición de la escolta (DEC-172 no cambia).
+- `tracto: null` y ausente significan «sin tracto». Si la ficha técnica borra el tracto, el listado muestra `null` aunque el cliente lo hubiera capturado: el valor guardado manda.
+- En Go `Tracto` y `FechaHoraServicio` son punteros sin `omitempty`, así que un `bff` que no los llena los serializa como `null`; el consumidor no debe sobrescribir un valor conocido con `null` en una respuesta que no es lectura completa.
+- Fuera de esta ola: indicadores de emergencia e incidencias del listado (bloqueados), orden en servidor y el retiro de `posicion` y `posiciones`.
+
+**Tarjeta:** https://trello.com/c/1QAt1sqi
+
+**Condición de entrega:** ola que documenta comportamiento de `operacion` y del `bff`; no se promueve a `-m` antes de que los PR de `pf-svc-operacion` y `pf-svc-bff` que llenan los campos estén fusionados en `-d` (git-workflow §2.2). Nota: `crearViaje` de `operacion` hoy no guarda el `tracto` de `CrearViajeEntrada`; se corrige en el PR de `pf-svc-operacion`, no aquí.
+
+**Compatibilidad:** aditiva. Orden de despliegue: contrato, `operacion`, `bff`, `core`, frontend.
+
 ## 2026-12-22 16:30 [tracer.59] — `ViajeSeguimiento` gana `origen`, `destinos` y `fecha_hora_servicio` (DEC-167 #9, DT-42)
 
 **Para quién:** `pf-svc-bff` (llena los campos en `seguirViaje` y en `transicionarViajeCliente` desde lo que ya lee de `operacion`), `pf-svc-core` (pin) y `pf-web-frontend-client` (el detalle del viaje lee de `seguirViaje` y deja de recorrer `listarViajes`; tarjeta de Gonzalo).
