@@ -1592,6 +1592,18 @@ components:
           format: date-time
           nullable: true
           description: Opcional; mismo formato que `MarcaTiempo`. null si no aplica.
+        tracto:
+          allOf: [{$ref: "#/components/schemas/Tracto"}]
+          nullable: true
+          description: >-
+            Tracto vigente del viaje: el que capturó el cliente en la solicitud
+            (u Operación al crear el viaje) o, si la editó, el de la ficha
+            técnica, porque la ficha lo sobrescribe (DEC-167 #6, DEC-187 #3).
+            `null` o ausente si no hay dato en ningún campo. Lo llenan
+            `listarViajes` y `obtenerViaje`; las demás operaciones que
+            devuelven `Viaje` pueden traerlo `null` (en Go no lleva
+            `omitempty`), así que el consumidor no debe sobrescribir un tracto
+            ya conocido con `null` desde ellas.
         tipo_servicio:
           type: string
           nullable: true
