@@ -176,17 +176,6 @@ const (
 	OrigenActivacionOperacion OrigenActivacion = "operacion"
 )
 
-// Defines values for PosicionClienteFrescura.
-const (
-	EnVivo PosicionClienteFrescura = "en_vivo"
-	Stale  PosicionClienteFrescura = "stale"
-)
-
-// Defines values for PosicionClienteObjeto.
-const (
-	PosicionClienteObjetoUnidad PosicionClienteObjeto = "unidad"
-)
-
 // Defines values for PosicionUnidadFuente.
 const (
 	Motive PosicionUnidadFuente = "motive"
@@ -1554,72 +1543,9 @@ type PagoEntrada struct {
 	Referencia *string `json:"referencia"`
 }
 
-// PosicionCliente OBSOLETO para el cliente (DEC-172 #5): el `bff` ya no la llena. Forma histórica de la última posición GPS de la unidad asignada al viaje (DEC-159). Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo de Motive, que son internos de `procesamiento`. No recalcula el ETA (DEC-159 #12).
-type PosicionCliente struct {
-	// Frescura `en_vivo` si la posición está dentro del umbral de frescura configurado; `stale` si lo excede (DEC-159 #11). La última posición `stale` se muestra etiquetada; no se oculta ni se presenta como en vivo (DEC-159 #12).
-	Frescura PosicionClienteFrescura `json:"frescura"`
-
-	// Lat Latitud en grados decimales (WGS84).
-	Lat float64 `json:"lat"`
-
-	// LocatedAt Instante de la posición reportado por el proveedor GPS.
-	LocatedAt MarcaTiempo `json:"located_at"`
-
-	// Lon Longitud en grados decimales (WGS84).
-	Lon float64 `json:"lon"`
-
-	// Objeto Objeto rastreado; en este incremento siempre `unidad`.
-	Objeto PosicionClienteObjeto `json:"objeto"`
-
-	// RecibidaAt Instante en que Argos recibió la posición.
-	RecibidaAt MarcaTiempo `json:"recibida_at"`
-
-	// Rumbo Rumbo en grados tal como lo entrega el proveedor; `null` u omitido si no lo entrega. `0` es un valor válido (norte), no ausencia.
-	Rumbo *float64 `json:"rumbo"`
-
-	// UnidadId Identificador único (UUID). Nunca un correlativo expuesto.
-	UnidadId Id `json:"unidad_id"`
-
-	// Velocidad Velocidad tal como la entrega el proveedor; `null` u omitida si no la entrega. `0` es un valor válido (unidad detenida), no ausencia.
-	Velocidad *float64 `json:"velocidad"`
-}
-
-// PosicionClienteFrescura `en_vivo` si la posición está dentro del umbral de frescura configurado; `stale` si lo excede (DEC-159 #11). La última posición `stale` se muestra etiquetada; no se oculta ni se presenta como en vivo (DEC-159 #12).
-type PosicionClienteFrescura string
-
-// PosicionClienteObjeto Objeto rastreado; en este incremento siempre `unidad`.
-type PosicionClienteObjeto string
-
-// PosicionEscoltaCliente OBSOLETO para el cliente (DEC-172 #5): el `bff` ya no la llena. Forma histórica de la última posición de una unidad de la escolta (DEC-159 #16.12). El cliente la rotula «Escolta {orden}». No trae `unidad_id`, `vehicle_id`, `gps_id`, placas, número económico ni el payload crudo del proveedor.
-type PosicionEscoltaCliente struct {
-	// Frescura Mismo enum que `PosicionCliente.frescura`. `en_vivo` si `located_at` está dentro del umbral de Catálogos; `stale` si lo excede. La posición `stale` se muestra etiquetada, no se oculta.
-	Frescura PosicionClienteFrescura `json:"frescura"`
-
-	// Lat Latitud en grados decimales (WGS84).
-	Lat float64 `json:"lat"`
-
-	// LocatedAt Instante de la posición reportado por el proveedor GPS.
-	LocatedAt MarcaTiempo `json:"located_at"`
-
-	// Lon Longitud en grados decimales (WGS84).
-	Lon float64 `json:"lon"`
-
-	// Movimiento Qué hace la unidad, aparte de `frescura` (DT-35: ese enum no se amplía). Lo calcula el `bff` con el último `estado_vehiculo`, la velocidad y el umbral de frescura de Catálogos. Tabla y orden de evaluación en `MovimientoEscolta` (DEC-165 #2). Ausente cuando la tabla da «omitido» o no hay umbral disponible.
-	Movimiento *MovimientoEscolta `json:"movimiento,omitempty"`
-
-	// Orden Posición de la unidad dentro de la escolta, desde 1; el front muestra «Escolta {orden}».
-	Orden int `json:"orden"`
-
-	// Rumbo Rumbo en grados; `null` u omitido si el proveedor no lo entrega. `0` es un valor válido (norte), no ausencia.
-	Rumbo *float64 `json:"rumbo"`
-
-	// Velocidad Velocidad tal como la entrega el proveedor; `null` u omitida si no la entrega. `0` es un valor válido (unidad detenida), no ausencia.
-	Velocidad *float64 `json:"velocidad"`
-}
-
 // PosicionUnidad Última posición de una unidad. Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo del proveedor.
 type PosicionUnidad struct {
-	// Direccion Dirección legible que manda el proveedor con la posición (DEC-165 #5). Opcional y nullable, como `rumbo` y `velocidad`: ausente o `null` si el proveedor no la mandó o el servicio que responde no la entrega. Es dato sensible, más que las coordenadas: puede coincidir con un domicilio o con la instalación de otro cliente. Solo la lee el panel interno, con los mismos roles que ya leen coordenadas en `listarPosicionesViaje`. Nunca llega al cliente: no existe en `PosicionEscoltaCliente` ni en ninguna respuesta de audiencia Cliente. No debe escribirse en logs.
+	// Direccion Dirección legible que manda el proveedor con la posición (DEC-165 #5). Opcional y nullable, como `rumbo` y `velocidad`: ausente o `null` si el proveedor no la mandó o el servicio que responde no la entrega. Es dato sensible, más que las coordenadas: puede coincidir con un domicilio o con la instalación de otro cliente. Solo la lee el panel interno, con los mismos roles que ya leen coordenadas en `listarPosicionesViaje`. Nunca llega al cliente: no existe en ninguna respuesta de audiencia Cliente (DEC-172 #5). No debe escribirse en logs.
 	Direccion *string `json:"direccion"`
 
 	// EstadoVehiculo Estado del vehículo del proveedor; no es estado del viaje.
@@ -2279,13 +2205,6 @@ type ViajeSeguimiento struct {
 
 	// Origen Origen del viaje en texto libre, tal como lo capturó el cliente en la solicitud o Operación al crearlo (DEC-010 #1). Mismo valor que `ViajeResumen.origen`, `ViajeInterno.origen` y `Viaje.origen` de `operacion`. Dato del propio viaje del cliente, no la posición de la escolta (DEC-172 no cambia). Ausente si el `bff` aún no lo llena; DEC-167 #9.
 	Origen *string `json:"origen,omitempty"`
-
-	// Posicion OBSOLETO: el `bff` ya no la llena para el cliente (DEC-172 #5); llega siempre ausente o `null`. Se conserva en el esquema por compatibilidad y se retira en una ola posterior.
-	// Deprecated:
-	Posicion *PosicionCliente `json:"posicion"`
-
-	// Posiciones OBSOLETO: el `bff` ya no la llena para el cliente en `seguirViaje` ni en `transicionarViajeCliente` (DEC-172 #5); llega siempre vacía o ausente. La posición de la escolta no sale al portal. Se conserva en el esquema por compatibilidad y se retira en una ola posterior.
-	Posiciones *[]PosicionEscoltaCliente `json:"posiciones,omitempty"`
 
 	// Tracto Tracto vigente del viaje, el que resuelve `operacion` (DEC-167 #6, DEC-187 #3): el que capturó el cliente o, si la editó, el de la ficha técnica, porque la ficha lo sobrescribe (y puede borrarlo). El `bff` lo pasa tal cual, sin componerlo. Dato del viaje, no la posición de la escolta (DEC-172 no cambia). `null` o ausente si no hay dato. En Go no lleva `omitempty`: un `bff` que no lo llena lo serializa como `null`, así que el consumidor no debe sobrescribir un tracto ya conocido con `null` si la respuesta no es una lectura completa. DEC-167 #9.
 	Tracto *Tracto `json:"tracto"`
