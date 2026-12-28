@@ -277,9 +277,10 @@ paths:
         `operacion`. Para el cliente, la incidencia es la vista curada
         (categoría + estado), nunca el tipo interno (DEC-006). La respuesta
         no trae la posición de la escolta: no sale al portal (DEC-172 #5; los
-        campos `posicion` y `posiciones` se retiraron en tracer.61). Además trae `origen`,
-        `destinos` y `fecha_hora_servicio` del propio viaje del cliente, para
-        que el detalle del portal no lea el listado (DEC-167 #9, DT-42).
+        campos `posicion` y `posiciones` se retiraron en tracer.61). Además
+        trae `origen`, `destinos` y `fecha_hora_servicio` del propio viaje del
+        cliente, para que el detalle del portal no lea el listado (DEC-167 #9,
+        DT-42).
       responses:
         "200":
           description: Vista compuesta del viaje.
