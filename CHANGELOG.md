@@ -3,6 +3,23 @@
 Registro de cambios del repositorio. El formato y las reglas están definidos en
 `.kiro/steering/changelog.md`. Entradas en español, las más recientes primero.
 
+## 2026-12-23 12:00 [tracer.61] — Se retiran `ViajeSeguimiento.posicion`, `ViajeSeguimiento.posiciones` y los esquemas `PosicionCliente` y `PosicionEscoltaCliente` (DEC-172 #5)
+
+**Para quién:** `pf-web-frontend-client`, `pf-web-frontend-internal`, `pf-svc-bff`, `pf-svc-core` (pin). Ninguno necesita cambios de código si no usaba esos campos.
+
+**Resumen:** ola de limpieza. La posición de la escolta no sale al portal del cliente (DEC-172 #5). El `bff` dejó de llenar `posicion` y `posiciones` desde `bff v0.1.38` y el contrato los marcaba OBSOLETOS «para retirarse en una ola posterior». Esta es esa ola.
+
+**Cambios:**
+- `bff.yaml`: `ViajeSeguimiento` pierde `posicion` y `posiciones`. Afecta las respuestas de `seguirViaje` y `transicionarViajeCliente`.
+- `bff.yaml`: se eliminan los esquemas `PosicionCliente` y `PosicionEscoltaCliente`. En los clientes generados desaparecen también `PosicionClienteFrescura`, `PosicionClienteObjeto` y las constantes `EnVivo` y `Stale` del paquete `bff`, que solo existían por esos esquemas (ningún otro enum del `bff` usa `en_vivo`/`stale`, así que no hay renombres de constantes de otros enums, §8).
+- `bff.yaml`: los textos de `seguirViaje` y de `PosicionUnidad.direccion` ya no mencionan campos que no existen. Se conserva la regla: el cliente no recibe la posición de la escolta.
+- No se tocan `PosicionesViaje`, `PosicionUnidad`, `listarPosicionesViaje`, `/api/v1/viajes/{id}/posiciones` ni lo de flota o estado vivo: son otros tipos, de audiencia interna.
+- `VERSION` y `packages/api-client-ts/package.json` (y su lock) a `v0.1.0-tracer.61`. Regenerados Go y TS con `make generate`; el diff generado es solo el retiro.
+
+**Verificación de no consumidores** (ramas `-d`): el portal del cliente (pin `tracer.59`), el panel interno (pin `tracer.57`) y el código Go del `bff` (pin `tracer.60`) no usan `PosicionCliente`, `PosicionEscoltaCliente`, `ViajeSeguimiento.posicion` ni `ViajeSeguimiento.posiciones`. Verificado por el Lead con búsqueda en esos repos.
+
+**Compatibilidad:** incompatible a propósito: quitar un campo de una respuesta rompe a quien lo deserialice. `oasdiff` lo clasifica como advertencia (`response-optional-property-removed`, campos opcionales), no como ruptura, así que `breaking-openapi` pasa sin excepción y no se agrega `rompimientos/v0.1.0-tracer.61.yaml`. Es seguro porque el `bff` ya no los llenaba (llegaban ausentes, `null` o vacíos) y no hay consumidores.
+
 ## 2026-12-23 11:00 [tracer.60] — `ViajeResumen` gana `destinos`, `fecha_hora_servicio` y `tracto`; `ViajeSeguimiento` y `Viaje` ganan `tracto` (DEC-167 #6 y #9, DEC-187)
 
 **Para quién:** `pf-svc-operacion` (llena `Viaje.tracto` en `listarViajes` y `obtenerViaje`), `pf-svc-bff` (llena los campos de `ViajeResumen` y `ViajeSeguimiento`), `pf-svc-core` (pin) y `pf-web-frontend-client` (el listado del cliente muestra destino, tracto y fecha del servicio; tarjeta de Gonzalo).
