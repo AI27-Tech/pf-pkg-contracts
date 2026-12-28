@@ -103,7 +103,7 @@ export interface paths {
         };
         /**
          * Detalle/seguimiento compuesto del viaje (lectura de hitos V1).
-         * @description Lectura inicial y periódica por POLLING HTTP (ADR 27). `bff` compone: hito de estado, ETA manual con marca `stale`, incidencia curada desde `operacion`. Para el cliente, la incidencia es la vista curada (categoría + estado), nunca el tipo interno (DEC-006). El `bff` NO llena `posicion` ni `posiciones` para el cliente: la posición de la escolta no sale al portal (DEC-172 #5). Los campos siguen en el esquema como opcionales y obsoletos, y se retiran en una ola posterior. Además trae `origen`, `destinos` y `fecha_hora_servicio` del propio viaje del cliente, para que el detalle del portal no lea el listado (DEC-167 #9, DT-42).
+         * @description Lectura inicial y periódica por POLLING HTTP (ADR 27). `bff` compone: hito de estado, ETA manual con marca `stale`, incidencia curada desde `operacion`. Para el cliente, la incidencia es la vista curada (categoría + estado), nunca el tipo interno (DEC-006). La respuesta no trae la posición de la escolta: no sale al portal (DEC-172 #5; los campos `posicion` y `posiciones` se retiraron en tracer.61). Además trae `origen`, `destinos` y `fecha_hora_servicio` del propio viaje del cliente, para que el detalle del portal no lea el listado (DEC-167 #9, DT-42).
          */
         get: operations["seguirViaje"];
         put?: never;
@@ -2245,85 +2245,6 @@ export interface components {
             tracto?: components["schemas"]["Tracto"] | null;
             /** @description `true` si cancelar este viaje lleva marca de penalización, o ya la lleva por haberse cancelado: el viaje nació de una solicitud pagada (DEC-148 #14). `false` si lo creó Operación (DEC-148 #27). El cliente lo usa para mostrar el aviso del 50% antes de cancelar (DEC-042) y su confirmación después. Argos solo marca; no calcula ni guarda el monto (DEC-148 #6). Ausente se lee como `false`. */
             cancelacion_con_penalizacion?: boolean;
-            /**
-             * @deprecated
-             * @description OBSOLETO: el `bff` ya no la llena para el cliente (DEC-172 #5); llega siempre ausente o `null`. Se conserva en el esquema por compatibilidad y se retira en una ola posterior.
-             */
-            posicion?: components["schemas"]["PosicionCliente"] | null;
-            /** @description OBSOLETO: el `bff` ya no la llena para el cliente en `seguirViaje` ni en `transicionarViajeCliente` (DEC-172 #5); llega siempre vacía o ausente. La posición de la escolta no sale al portal. Se conserva en el esquema por compatibilidad y se retira en una ola posterior. */
-            posiciones?: components["schemas"]["PosicionEscoltaCliente"][];
-        };
-        /** @description OBSOLETO para el cliente (DEC-172 #5): el `bff` ya no la llena. Forma histórica de la última posición GPS de la unidad asignada al viaje (DEC-159). Solo datos de posición: nunca `vehicle_id`, `gps_id` ni el payload crudo de Motive, que son internos de `procesamiento`. No recalcula el ETA (DEC-159 #12). */
-        PosicionCliente: {
-            /**
-             * @description Objeto rastreado; en este incremento siempre `unidad`.
-             * @enum {string}
-             */
-            objeto: "unidad";
-            unidad_id: components["schemas"]["Id"];
-            /**
-             * Format: double
-             * @description Latitud en grados decimales (WGS84).
-             */
-            lat: number;
-            /**
-             * Format: double
-             * @description Longitud en grados decimales (WGS84).
-             */
-            lon: number;
-            /** @description Instante de la posición reportado por el proveedor GPS. */
-            located_at: components["schemas"]["MarcaTiempo"];
-            /** @description Instante en que Argos recibió la posición. */
-            recibida_at: components["schemas"]["MarcaTiempo"];
-            /**
-             * Format: double
-             * @description Rumbo en grados tal como lo entrega el proveedor; `null` u omitido si no lo entrega. `0` es un valor válido (norte), no ausencia.
-             */
-            rumbo?: number | null;
-            /**
-             * Format: double
-             * @description Velocidad tal como la entrega el proveedor; `null` u omitida si no la entrega. `0` es un valor válido (unidad detenida), no ausencia.
-             */
-            velocidad?: number | null;
-            /**
-             * @description `en_vivo` si la posición está dentro del umbral de frescura configurado; `stale` si lo excede (DEC-159 #11). La última posición `stale` se muestra etiquetada; no se oculta ni se presenta como en vivo (DEC-159 #12).
-             * @enum {string}
-             */
-            frescura: "en_vivo" | "stale";
-        };
-        /** @description OBSOLETO para el cliente (DEC-172 #5): el `bff` ya no la llena. Forma histórica de la última posición de una unidad de la escolta (DEC-159 #16.12). El cliente la rotula «Escolta {orden}». No trae `unidad_id`, `vehicle_id`, `gps_id`, placas, número económico ni el payload crudo del proveedor. */
-        PosicionEscoltaCliente: {
-            /** @description Posición de la unidad dentro de la escolta, desde 1; el front muestra «Escolta {orden}». */
-            orden: number;
-            /**
-             * Format: double
-             * @description Latitud en grados decimales (WGS84).
-             */
-            lat: number;
-            /**
-             * Format: double
-             * @description Longitud en grados decimales (WGS84).
-             */
-            lon: number;
-            /** @description Instante de la posición reportado por el proveedor GPS. */
-            located_at: components["schemas"]["MarcaTiempo"];
-            /**
-             * Format: double
-             * @description Rumbo en grados; `null` u omitido si el proveedor no lo entrega. `0` es un valor válido (norte), no ausencia.
-             */
-            rumbo?: number | null;
-            /**
-             * Format: double
-             * @description Velocidad tal como la entrega el proveedor; `null` u omitida si no la entrega. `0` es un valor válido (unidad detenida), no ausencia.
-             */
-            velocidad?: number | null;
-            /**
-             * @description Mismo enum que `PosicionCliente.frescura`. `en_vivo` si `located_at` está dentro del umbral de Catálogos; `stale` si lo excede. La posición `stale` se muestra etiquetada, no se oculta.
-             * @enum {string}
-             */
-            frescura: "en_vivo" | "stale";
-            /** @description Qué hace la unidad, aparte de `frescura` (DT-35: ese enum no se amplía). Lo calcula el `bff` con el último `estado_vehiculo`, la velocidad y el umbral de frescura de Catálogos. Tabla y orden de evaluación en `MovimientoEscolta` (DEC-165 #2). Ausente cuando la tabla da «omitido» o no hay umbral disponible. */
-            movimiento?: components["schemas"]["MovimientoEscolta"];
         };
         /** @description Estado del canal de entrada de GPS del proveedor, visto desde un viaje afectado (DEC-170 #12 a #15). Un viaje está afectado si está en curso (`EN_EMBARQUE`, `EN_TRANSITO`, `EN_DESTINO` o `EN_DESCARGA`, DEC-159) y tiene al menos una unidad con GPS enlazado. En un viaje afectado el objeto SIEMPRE se envía: `normal` con el canal sano, `caido` con la falla. `caido` cuando el último ciclo de lectura terminó con error o ninguna unidad en marcha reportó en N segundos (N por definir, DEC-170 #10); el panel muestra «Sin conexión con el proveedor desde HH:MM». Es un aviso aparte: no es un estado del viaje ni la condición `SIN_SENAL`, y con el canal caído no se abre ninguna `SIN_SENAL` nueva. Solo audiencia Interna: no aparece en ninguna superficie del cliente ni llega a `reaccion`, `ejecutivo` y `cotizacion`. Un consumidor que reciba un `estado` que no conoce lo trata como «sin aviso». */
         CanalSenal: {
@@ -2488,7 +2409,7 @@ export interface components {
             velocidad?: number | null;
             /** @description Estado del vehículo del proveedor; no es estado del viaje. */
             estado_vehiculo?: string;
-            /** @description Dirección legible que manda el proveedor con la posición (DEC-165 #5). Opcional y nullable, como `rumbo` y `velocidad`: ausente o `null` si el proveedor no la mandó o el servicio que responde no la entrega. Es dato sensible, más que las coordenadas: puede coincidir con un domicilio o con la instalación de otro cliente. Solo la lee el panel interno, con los mismos roles que ya leen coordenadas en `listarPosicionesViaje`. Nunca llega al cliente: no existe en `PosicionEscoltaCliente` ni en ninguna respuesta de audiencia Cliente. No debe escribirse en logs. */
+            /** @description Dirección legible que manda el proveedor con la posición (DEC-165 #5). Opcional y nullable, como `rumbo` y `velocidad`: ausente o `null` si el proveedor no la mandó o el servicio que responde no la entrega. Es dato sensible, más que las coordenadas: puede coincidir con un domicilio o con la instalación de otro cliente. Solo la lee el panel interno, con los mismos roles que ya leen coordenadas en `listarPosicionesViaje`. Nunca llega al cliente: no existe en ninguna respuesta de audiencia Cliente (DEC-172 #5). No debe escribirse en logs. */
             direccion?: string | null;
             /** @description Qué hace la unidad, aparte de `frescura` (DT-35: ese enum no se amplía). Lo calcula el `bff` con el último `estado_vehiculo`, la velocidad y el umbral de frescura de Catálogos. Tabla y orden de evaluación en `MovimientoEscolta` (DEC-165 #2). Ausente cuando la tabla da «omitido» o no hay umbral disponible. */
             movimiento?: components["schemas"]["MovimientoEscolta"];
